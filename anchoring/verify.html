@@ -76,7 +76,11 @@ const TYPE_FIELDS = {
   consent: ['record_type','record_id','collector_ref','notice_version','language','consent','age_confirmed','method','parts_acknowledged','created_at','salt'],
   qr_issue: ['record_type','record_id','collector_ref','issue_number','event','created_at','salt'],
   outbound: ['record_type','record_id','outbound_ref','centre_id','buyer_id','material','weight_kg','weight_source','ticket_no','date','salt'],
+  weighbill: ['record_type','record_id','adjusts_record_id','centre_id','image_sha256','receipt_number','total_kg','status','date','salt'],
 };
+const TYPE_OPTIONAL = new Set(['adjusts_record_id']);
+const NULLABLE = new Set(['total_kg']);
+const EMPTY_DEFAULT = new Set(['ticket_no','receipt_number']);
 const BOOL_FIELDS = new Set(['scale_stable','consent','age_confirmed']);
 const toBool = v => v === true || v === 'true' || v === 1 || v === '1';
 function normaliseTyped(r) {
@@ -85,11 +89,14 @@ function normaliseTyped(r) {
   const out = {};
   for (const f of fields) {
     let v = r[f];
+    if (TYPE_OPTIONAL.has(f) && (v === undefined || v === null || v === '')) continue;
+    if (NULLABLE.has(f) && (v === undefined || v === null || v === '')) { out[f] = null; continue; }
     if (v === undefined || v === null) {
-      if (f === 'ticket_no') v = '';
+      if (EMPTY_DEFAULT.has(f)) v = '';
       else throw new Error(`The record is missing "${f}"`);
     }
-    if (f === 'weight_kg') { const n = Number(v); if (!Number.isFinite(n)) throw new Error('weight_kg is not a number'); v = n.toFixed(3); }
+    if (f === 'weight_kg' || f === 'total_kg') { const n = Number(v); if (!Number.isFinite(n)) throw new Error(f + ' is not a number'); v = n.toFixed(3); }
+    else if (f === 'image_sha256') { v = (Array.isArray(v) ? v : [v]).map(h => String(h).toLowerCase()); }
     else if (BOOL_FIELDS.has(f)) v = toBool(v);
     else v = String(v);
     out[f] = v;

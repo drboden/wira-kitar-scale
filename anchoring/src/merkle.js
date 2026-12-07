@@ -40,7 +40,17 @@ const TYPE_FIELDS = {
   consent: ['record_type', 'record_id', 'collector_ref', 'notice_version', 'language', 'consent', 'age_confirmed', 'method', 'parts_acknowledged', 'created_at', 'salt'],
   qr_issue: ['record_type', 'record_id', 'collector_ref', 'issue_number', 'event', 'created_at', 'salt'],
   outbound: ['record_type', 'record_id', 'outbound_ref', 'centre_id', 'buyer_id', 'material', 'weight_kg', 'weight_source', 'ticket_no', 'date', 'salt'],
+  // Outbound weighbill photographed by a driver. A correction is the same type with adjusts_record_id
+  // (record_id ends -R1, -R2...). image_sha256 = SHA-256 of each photo, in photo order.
+  weighbill: ['record_type', 'record_id', 'adjusts_record_id', 'centre_id', 'image_sha256', 'receipt_number', 'total_kg', 'status', 'date', 'salt'],
 };
+// Fields that may be left out of a typed record; they are then left out of the fingerprint too.
+const TYPE_OPTIONAL = new Set(['adjusts_record_id']);
+// Fields that may be null (kept as null in the fingerprint).
+const NULLABLE = new Set(['total_kg']);
+// Fields that default to '' when missing.
+const EMPTY_DEFAULT = new Set(['ticket_no', 'receipt_number']);
+const WEIGHBILL_STATUSES = new Set(['confirmed_by_driver', 'needs_review', 'reviewed', 'possible_duplicate', 'rejected']);
 const BOOL_FIELDS = new Set(['scale_stable', 'consent', 'age_confirmed']);
 const toBool = v => v === true || v === 'true' || v === 1 || v === '1';
 
@@ -50,17 +60,30 @@ function normaliseTyped(record) {
   const out = {};
   for (const f of fields) {
     let v = record[f];
+    if (TYPE_OPTIONAL.has(f) && (v === undefined || v === null || v === '')) continue;
+    if (NULLABLE.has(f) && (v === undefined || v === null || v === '')) { out[f] = null; continue; }
     if (v === undefined || v === null) {
-      if (f === 'ticket_no') v = '';
+      if (EMPTY_DEFAULT.has(f)) v = '';
       else throw new Error(`Record ${record.record_id || '?'} (${record.record_type}) is missing "${f}"`);
     }
-    if (f === 'weight_kg') {
+    if (f === 'weight_kg' || f === 'total_kg') {
       const n = Number(v);
-      if (!Number.isFinite(n)) throw new Error(`Record ${record.record_id}: bad weight_kg "${v}"`);
+      if (!Number.isFinite(n)) throw new Error(`Record ${record.record_id}: bad ${f} "${v}"`);
       v = n.toFixed(3);
+    } else if (f === 'image_sha256') {
+      const list = Array.isArray(v) ? v : [v];
+      if (!list.length || list.length > 3) throw new Error(`Record ${record.record_id}: image_sha256 needs 1 to 3 hashes`);
+      v = list.map(h => {
+        const x = String(h).toLowerCase();
+        if (!/^[0-9a-f]{64}$/.test(x)) throw new Error(`Record ${record.record_id}: bad image hash "${h}"`);
+        return x;
+      });
     } else if (BOOL_FIELDS.has(f)) v = toBool(v);
     else v = String(v);
     out[f] = v;
+  }
+  if (out.record_type === 'weighbill' && !WEIGHBILL_STATUSES.has(out.status)) {
+    throw new Error(`Record ${out.record_id}: unknown weighbill status "${out.status}"`);
   }
   if (out.salt.length < 16) throw new Error(`Record ${out.record_id}: salt must be at least 16 characters`);
   return out;

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scale Monitor</title>
+<style>
+  :root { --bg:#F4F6F3; --card:#FFFFFF; --ink:#0B0B0B; --soft:#5A635C; --green:#066839; --ok:#1FA63D; --warn:#C77700; --bad:#C62828; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:24px 16px; display:flex; flex-direction:column; gap:16px; }
+  h1 { margin:0; font-size:24px; color:var(--green); }
+  .card { background:var(--card); border-radius:12px; padding:16px; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  button, select { font:inherit; padding:10px 16px; border-radius:8px; border:1px solid #CBD3CC; background:#fff; cursor:pointer; }
+  button.primary { background:var(--green); color:#fff; border-color:var(--green); }
+  button:disabled { opacity:.5; cursor:default; }
+  #status { font-weight:600; }
+  #weight { font-size:72px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .pill { display:inline-block; padding:4px 12px; border-radius:999px; font-weight:600; color:#fff; background:var(--soft); }
+  #log { background:#0B0B0B; color:#C8F7D2; font:14px/1.5 Menlo, Consolas, monospace; height:320px; overflow:auto; padding:12px; border-radius:8px; white-space:pre-wrap; word-break:break-all; }
+  .hint { color:var(--soft); font-size:14px; }
+  label { display:flex; gap:6px; align-items:center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Wira Kitar Scale Monitor</h1>
+  <p class="hint">Standalone check for the 3SM M-15 indicator. Open in Google Chrome or Microsoft Edge (not Safari).</p>
+
+  <div class="card row">
+    <label>Baud
+      <select id="baud">
+        <option>2400</option><option>4800</option><option selected>9600</option><option>19200</option><option>38400</option>
+      </select>
+    </label>
+    <button id="connect" class="primary">Connect scale</button>
+    <button id="disconnect" disabled>Disconnect</button>
+    <label><input type="checkbox" id="hex"> Show hex</label>
+    <button id="clear">Clear log</button>
+    <span id="status">Not connected</span>
+  </div>
+
+  <div class="card row" style="justify-content:space-between">
+    <div id="weight">–.–– kg</div>
+    <span id="stable" class="pill">No reading</span>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <strong>Raw output from the indicator</strong>
+      <span class="hint" id="count">0 lines</span>
+    </div>
+    <div id="log"></div>
+    <p class="hint">Readable weights like <code>ST,GS,+0012.34kg</code> = scale OK. Garbage characters = wrong baud: disconnect, change it, reconnect. Nothing at all = indicator in print mode (press Print, or set output to continuous), or the cable needs a null-modem adapter.</p>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let port = null, reader = null, keepReading = false, lines = 0, recent = [], buffer = '';
+
+if (!('serial' in navigator)) {
+  $('status').textContent = 'This browser cannot read serial ports. Use Chrome or Edge.';
+  $('connect').disabled = true;
+}
+
+function log(text) {
+  const el = $('log');
+  const stamp = new Date().toLocaleTimeString();
+  el.textContent += `[${stamp}] ${text}\n`;
+  if (el.textContent.length > 60000) el.textContent = el.textContent.slice(-40000);
+  el.scrollTop = el.scrollHeight;
+  $('count').textContent = `${++lines} lines`;
+}
+
+function toHex(s) {
+  return Array.from(s).map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join(' ');
+}
+
+function parse(line) {
+  const re = /([+-])?\s*(\d+(?:[.,]\d+)?)\s*(kg|lb|oz|g)?/gi;
+  let chosen = null, m;
+  while ((m = re.exec(line)) !== null) {
+    if (m[3]) { chosen = m; break; }
+    if (!chosen) chosen = m;
+  }
+  if (!chosen || !chosen[3]) return null;
+  let kg = (chosen[1] === '-' ? -1 : 1) * parseFloat(chosen[2].replace(',', '.'));
+  const unit = chosen[3].toLowerCase();
+  if (unit === 'g') kg /= 1000;
+  if (unit === 'lb') kg *= 0.45359237;
+  if (unit === 'oz') kg *= 0.028349523125;
+  const u = line.toUpperCase();
+  let flag = null;
+  if (/\b(US|MO|MOTION|UNSTABLE)\b/.test(u)) flag = false;
+  else if (/\b(ST|STABLE)\b/.test(u)) flag = true;
+  return { kg, flag };
+}
+
+function handleLine(line) {
+  if (!line.trim()) return;
+  log($('hex').checked ? `${line}   |  ${toHex(line)}` : line);
+  const p = parse(line);
+  if (!p) return;
+  recent.push(p.kg); if (recent.length > 5) recent.shift();
+  const computed = recent.length >= 5 && (Math.max(...recent) - Math.min(...recent)) <= 0.02;
+  const stable = p.flag ?? computed;
+  $('weight').textContent = `${p.kg.toFixed(2)} kg`;
+  const pill = $('stable');
+  pill.textContent = stable ? 'Stable' : 'Settling…';
+  pill.style.background = stable ? 'var(--ok)' : 'var(--warn)';
+}
+
+async function connect() {
+  try {
+    port = await navigator.serial.requestPort();
+    const baudRate = parseInt($('baud').value, 10);
+    await port.open({ baudRate, dataBits: 8, parity: 'none', stopBits: 1 });
+    const info = port.getInfo();
+    $('status').textContent = `Connected at ${baudRate} baud` + (info.usbVendorId === 0x0403 ? ' (FTDI)' : '');
+    $('status').style.color = 'var(--ok)';
+    $('connect').disabled = true; $('disconnect').disabled = false; $('baud').disabled = true;
+    log(`--- connected at ${baudRate} baud ---`);
+    keepReading = true;
+    readLoop();
+  } catch (e) {
+    $('status').textContent = e.name === 'NotFoundError' ? 'No port chosen' : `Error: ${e.message}`;
+    $('status').style.color = 'var(--bad)';
+  }
+}
+
+async function readLoop() {
+  const decoder = new TextDecoder();
+  while (port && port.readable && keepReading) {
+    reader = port.readable.getReader();
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split(/\r\n|\r|\n/);
+        buffer = parts.pop();
+        parts.forEach(handleLine);
+        if (buffer.length > 200) { handleLine(buffer); buffer = ''; }
+      }
+    } catch (e) {
+      log(`--- read error: ${e.message} ---`);
+    } finally {
+      reader.releaseLock();
+    }
+  }
+}
+
+async function disconnect() {
+  keepReading = false;
+  try { if (reader) await reader.cancel(); } catch (e) {}
+  try { if (port) await port.close(); } catch (e) {}
+  port = null;
+  $('status').textContent = 'Not connected'; $('status').style.color = '';
+  $('connect').disabled = false; $('disconnect').disabled = true; $('baud').disabled = false;
+  log('--- disconnected ---');
+}
+
+$('connect').onclick = connect;
+$('disconnect').onclick = disconnect;
+$('clear').onclick = () => { $('log').textContent = ''; lines = 0; $('count').textContent = '0 lines'; };
+if ('serial' in navigator) {
+  navigator.serial.addEventListener('disconnect', () => { if (port) { log('--- adapter unplugged ---'); disconnect(); } });
+}
+</script>
+</body>
+</html>
