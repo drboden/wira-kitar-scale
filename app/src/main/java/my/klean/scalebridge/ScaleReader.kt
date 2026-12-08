@@ -33,7 +33,7 @@ class ScaleReader(
         private set
     @Volatile var connected = false
         private set
-    @Volatile var statusMessage = "Not started"
+    @Volatile var statusMessage = Lang.str(context, R.string.st_not_started)
         private set
     @Volatile var deviceName = ""
         private set
@@ -56,7 +56,7 @@ class ScaleReader(
             if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
                 open()
             } else {
-                setStatus(false, "USB permission refused. Unplug the adapter, plug it back in and tap OK.")
+                setStatus(false, Lang.str(context, R.string.st_usb_refused))
             }
         }
     }
@@ -97,7 +97,7 @@ class ScaleReader(
     private fun open() {
         val drivers = UsbSerialProber.getDefaultProber().findAllDrivers(usbManager)
         if (drivers.isEmpty()) {
-            setStatus(false, "No USB serial adapter found. Check the cable and OTG adapter.")
+            setStatus(false, Lang.str(context, R.string.st_no_adapter))
             scheduleRetry()
             return
         }
@@ -109,13 +109,13 @@ class ScaleReader(
             val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
             val intent = Intent(actionPermission).setPackage(context.packageName)
             usbManager.requestPermission(device, PendingIntent.getBroadcast(context, 0, intent, flags))
-            setStatus(false, "Waiting for USB permission. Tap OK on the tablet.")
+            setStatus(false, Lang.str(context, R.string.st_waiting))
             return
         }
 
         val connection = usbManager.openDevice(device)
         if (connection == null) {
-            setStatus(false, "Could not open the USB adapter.")
+            setStatus(false, Lang.str(context, R.string.st_cannot_open))
             scheduleRetry()
             return
         }
@@ -129,9 +129,9 @@ class ScaleReader(
             synchronized(buffer) { buffer.setLength(0) }
             recent.clear()
             io = SerialInputOutputManager(p, this).also { it.start() }
-            setStatus(true, "Scale connected: $deviceName at ${settings.baudRate} baud")
+            setStatus(true, Lang.str(context, R.string.st_connected, deviceName, settings.baudRate))
         } catch (e: Exception) {
-            setStatus(false, "Could not start the scale: ${e.message}")
+            setStatus(false, Lang.str(context, R.string.st_cannot_start, e.message ?: ""))
             closePort()
             scheduleRetry()
         }
@@ -176,7 +176,7 @@ class ScaleReader(
     override fun onRunError(e: Exception) {
         main.post {
             closePort()
-            setStatus(false, "Scale disconnected: ${e.message ?: "adapter unplugged"}")
+            setStatus(false, Lang.str(context, R.string.st_disconnected, e.message ?: Lang.str(context, R.string.st_unplugged)))
             scheduleRetry()
         }
     }

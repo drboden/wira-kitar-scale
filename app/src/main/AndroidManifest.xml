@@ -24,6 +24,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -48,6 +49,7 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="false"
+            android:screenOrientation="sensorLandscape"
             android:label="Scale settings" />
 
         <!-- Lets the camera save load photos that the dashboard can upload -->

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cam_perm">Kebenaran kamera diperlukan untuk imbas QR dan gambar beg</string>
+    <string name="st_not_started">Belum bermula</string>
+    <string name="st_usb_refused">Kebenaran USB ditolak. Cabut penyambung, pasang semula dan tekan OK.</string>
+    <string name="st_no_adapter">Penyambung USB tidak dijumpai. Periksa kabel dan penyambung OTG.</string>
+    <string name="st_waiting">Menunggu kebenaran USB. Tekan OK pada tablet.</string>
+    <string name="st_cannot_open">Tidak dapat membuka penyambung USB.</string>
+    <string name="st_connected">Penimbang disambung: %1$s pada %2$d baud</string>
+    <string name="st_cannot_start">Tidak dapat memulakan penimbang: %1$s</string>
+    <string name="st_disconnected">Penimbang terputus: %1$s</string>
+    <string name="st_unplugged">penyambung dicabut</string>
+</resources>

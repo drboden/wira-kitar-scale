@@ -146,7 +146,7 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_CAMERA) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) camera.start()
-            else Toast.makeText(this, "Camera permission is needed for QR scanning and bag photos", Toast.LENGTH_LONG).show()
+            else Toast.makeText(this, Lang.str(this, R.string.cam_perm), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -310,6 +310,13 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         fun openSettings() {
             runOnUiThread { this@MainActivity.openSettings() }
         }
+
+        /** The kiosk language: en, ms, ta or bn. Returns false for anything else. */
+        @JavascriptInterface
+        fun setLanguage(code: String): Boolean = Lang.set(this@MainActivity, code)
+
+        @JavascriptInterface
+        fun getLanguage(): String = Lang.get(this@MainActivity)
 
         @JavascriptInterface
         fun reloadDashboard() {

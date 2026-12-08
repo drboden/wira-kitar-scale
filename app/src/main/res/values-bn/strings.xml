@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cam_perm">QR স্ক্যান ও ব্যাগের ছবির জন্য ক্যামেরার অনুমতি দরকার</string>
+    <string name="st_not_started">এখনও শুরু হয়নি</string>
+    <string name="st_usb_refused">USB অনুমতি দেওয়া হয়নি। অ্যাডাপ্টার খুলে আবার লাগান এবং OK চাপুন।</string>
+    <string name="st_no_adapter">USB সিরিয়াল অ্যাডাপ্টার পাওয়া যায়নি। কেবল ও OTG অ্যাডাপ্টার দেখুন।</string>
+    <string name="st_waiting">USB অনুমতির অপেক্ষা। ট্যাবলেটে OK চাপুন।</string>
+    <string name="st_cannot_open">USB অ্যাডাপ্টার খোলা যায়নি।</string>
+    <string name="st_connected">দাঁড়িপাল্লা সংযুক্ত: %1$s, %2$d baud</string>
+    <string name="st_cannot_start">দাঁড়িপাল্লা চালু করা যায়নি: %1$s</string>
+    <string name="st_disconnected">দাঁড়িপাল্লার সংযোগ বিচ্ছিন্ন: %1$s</string>
+    <string name="st_unplugged">অ্যাডাপ্টার খোলা হয়েছে</string>
+</resources>

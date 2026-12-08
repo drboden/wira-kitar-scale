@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cam_perm">QR ஸ்கேன் செய்யவும் பை புகைப்படங்களுக்கும் கேமரா அனுமதி தேவை</string>
+    <string name="st_not_started">இன்னும் தொடங்கவில்லை</string>
+    <string name="st_usb_refused">USB அனுமதி மறுக்கப்பட்டது. அடாப்டரைக் கழற்றி மீண்டும் செருகி OK அழுத்தவும்.</string>
+    <string name="st_no_adapter">USB சீரியல் அடாப்டர் கிடைக்கவில்லை. கேபிள் மற்றும் OTG அடாப்டரைச் சரிபார்க்கவும்.</string>
+    <string name="st_waiting">USB அனுமதிக்காகக் காத்திருக்கிறது. டேப்லெட்டில் OK அழுத்தவும்.</string>
+    <string name="st_cannot_open">USB அடாப்டரைத் திறக்க முடியவில்லை.</string>
+    <string name="st_connected">தராசு இணைக்கப்பட்டது: %1$s, %2$d baud</string>
+    <string name="st_cannot_start">தராசைத் தொடங்க முடியவில்லை: %1$s</string>
+    <string name="st_disconnected">தராசு துண்டிக்கப்பட்டது: %1$s</string>
+    <string name="st_unplugged">அடாப்டர் கழற்றப்பட்டது</string>
+</resources>

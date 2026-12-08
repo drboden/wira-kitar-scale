@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Wira Kitar Scale</string>
+    <string name="cam_perm">Camera permission is needed for QR scanning and bag photos</string>
+    <string name="st_not_started">Not started</string>
+    <string name="st_usb_refused">USB permission refused. Unplug the adapter, plug it back in and tap OK.</string>
+    <string name="st_no_adapter">No USB serial adapter found. Check the cable and OTG adapter.</string>
+    <string name="st_waiting">Waiting for USB permission. Tap OK on the tablet.</string>
+    <string name="st_cannot_open">Could not open the USB adapter.</string>
+    <string name="st_connected">Scale connected: %1$s at %2$d baud</string>
+    <string name="st_cannot_start">Could not start the scale: %1$s</string>
+    <string name="st_disconnected">Scale disconnected: %1$s</string>
+    <string name="st_unplugged">adapter unplugged</string>
 </resources>
