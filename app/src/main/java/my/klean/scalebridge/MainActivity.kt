@@ -226,6 +226,7 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                if (returnToKiosk(url)) return
                 val seq = loadSeq
                 webView.postDelayed({ checkNotBlank(seq) }, 8000)
                 // Tell the freshly loaded page where the scale stands.
@@ -268,6 +269,27 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
                 return true
             }
         }
+    }
+
+    /**
+     * Kiosk lock: when the dashboard address is a kiosk page and the tablet lands anywhere else on
+     * the same site (e.g. the dashboard after signing in), go back to the kiosk. Sign-in pages on
+     * other sites are left alone so login still works.
+     */
+    private fun returnToKiosk(url: String?): Boolean {
+        val target = targetUrl(Settings.load(this))
+        if (url == null || !target.contains("/kiosk")) return false
+        val t = Uri.parse(target)
+        val u = Uri.parse(url)
+        val sameSite = u.host != null && u.host.equals(t.host, ignoreCase = true)
+        val inKiosk = (u.path ?: "").startsWith(t.path ?: "/")
+        val signingIn = (u.path ?: "").contains("auth") || (u.path ?: "").contains("login") ||
+            (u.path ?: "").contains("sign") || (u.path ?: "").contains("callback")
+        if (sameSite && !inKiosk && !signingIn) {
+            webView.loadUrl(target)
+            return true
+        }
+        return false
     }
 
     /** If the page is still empty 8 s after loading, say so on screen with what we know. */
