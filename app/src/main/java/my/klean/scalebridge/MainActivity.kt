@@ -10,10 +10,19 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.widget.TextView
+import android.graphics.Color
+import android.os.Build
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -45,6 +54,9 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
     private lateinit var webView: WebView
     private lateinit var scale: ScaleReader
     private lateinit var camera: UsbCamera
+    private lateinit var diag: TextView
+    private var lastJsError = ""
+    private var loadSeq = 0
     private var loadedUrl: String? = null
     private var activeSettings: Settings? = null
     private var lastPush = 0L
@@ -92,12 +104,25 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
             setOnLongClickListener { openSettings(); true }
         }
         root.addView(gear, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM or Gravity.END))
+
+        // Shown only when the page fails or stays empty, so a blank screen always says why.
+        diag = TextView(this).apply {
+            setBackgroundColor(Color.parseColor("#E6111111"))
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            visibility = View.GONE
+            setOnClickListener { visibility = View.GONE; webView.reload() }
+        }
+        root.addView(diag, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         setContentView(root)
 
         setupWebView()
         scale = ScaleReader(this, this)
         camera = UsbCamera(this, root, this)
         gear.bringToFront()
+        diag.bringToFront()
 
         // The front camera (QR scanning) and USB cameras both need the camera permission.
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -174,7 +199,33 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         webView.addJavascriptInterface(CameraBridge(), "KleanCamera")
 
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                loadSeq++
+                lastJsError = ""
+                diag.visibility = View.GONE
+            }
+
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                if (request?.isForMainFrame == true) {
+                    showDiag("Could not open the page (${error?.errorCode}: ${error?.description}).\nCheck Wi-Fi and the dashboard address in ⚙.")
+                }
+            }
+
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: WebResourceResponse?) {
+                if (request?.isForMainFrame == true) {
+                    showDiag("The site answered with error ${response?.statusCode}.")
+                }
+            }
+
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                // The page crashed (often low memory on older tablets): start again cleanly.
+                recreate()
+                return true
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
+                val seq = loadSeq
+                webView.postDelayed({ checkNotBlank(seq) }, 8000)
                 // Tell the freshly loaded page where the scale stands.
                 pushStatus()
                 scale.latest?.let { pushReading(it) }
@@ -183,6 +234,13 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(m: ConsoleMessage?): Boolean {
+                if (m?.messageLevel() == ConsoleMessage.MessageLevel.ERROR && lastJsError.isEmpty()) {
+                    lastJsError = (m.message() ?: "").take(300)
+                }
+                return super.onConsoleMessage(m)
+            }
+
             // Lets the dashboard use the tablet's own camera (QR scanning) through getUserMedia,
             // but only for the dashboard's own address.
             override fun onPermissionRequest(request: PermissionRequest) {
@@ -208,6 +266,33 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
                 return true
             }
         }
+    }
+
+    /** If the page is still empty 8 s after loading, say so on screen with what we know. */
+    private fun checkNotBlank(seq: Int) {
+        if (seq != loadSeq) return
+        webView.evaluateJavascript(
+            "(function(){var b=document.body;return b?(b.innerText||'').trim().length+'/'+b.getElementsByTagName('*').length:'nobody'})()"
+        ) { r ->
+            if (seq != loadSeq) return@evaluateJavascript
+            val v = r?.trim('"') ?: ""
+            val textLen = v.substringBefore('/').toIntOrNull() ?: 0
+            if (v == "nobody" || textLen == 0) {
+                showDiag(
+                    "The page loaded but is empty.\n" +
+                    (if (lastJsError.isNotEmpty()) "Error: $lastJsError\n" else "") +
+                    "Fix: update \"Android System WebView\" and Chrome in the Play Store, then reopen the app.\n" +
+                    "Tap here to try again."
+                )
+            }
+        }
+    }
+
+    private fun showDiag(msg: String) {
+        val wv = if (Build.VERSION.SDK_INT >= 26) WebView.getCurrentWebViewPackage()?.versionName ?: "?" else "?"
+        diag.text = "$msg\n\nAddress: ${webView.url ?: loadedUrl}\nWebView $wv · Android ${Build.VERSION.RELEASE} · App ${BuildConfig.VERSION_NAME}"
+        diag.visibility = View.VISIBLE
+        diag.bringToFront()
     }
 
     private fun targetUrl(s: Settings): String =
