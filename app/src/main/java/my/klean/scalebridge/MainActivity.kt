@@ -117,6 +117,10 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         root.addView(diag, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         setContentView(root)
+        @Suppress("DEPRECATION")
+        window.decorView.setOnSystemUiVisibilityChangeListener { vis ->
+            if (vis and View.SYSTEM_UI_FLAG_FULLSCREEN == 0) window.decorView.postDelayed({ hideSystemBars() }, 3000)
+        }
 
         setupWebView()
         scale = ScaleReader(this, this)
@@ -474,12 +478,28 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         startActivity(Intent(this, SettingsActivity::class.java))
     }
 
+    @Suppress("DEPRECATION")
     private fun hideSystemBars() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        // Older Android (8/9, like the RK3288 tablet) needs the classic full-screen flags too.
+        if (Build.VERSION.SDK_INT < 30) {
+            window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+        }
+    }
+
+    // Dialogs, permission prompts and swipes bring the bars back: hide them again each time.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
