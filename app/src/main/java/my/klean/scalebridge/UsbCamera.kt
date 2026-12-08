@@ -73,7 +73,18 @@ class UsbCamera(
 
     fun start() {
         if (helper != null) return
+        note("start")
         helper = CameraHelper().also { it.setStateCallback(callback) }
+        // A camera that was already plugged in may not announce itself: look for it after a moment.
+        root.postDelayed({ scanExisting() }, 2500)
+    }
+
+    /** Pick up a video device that is connected but was never announced to us. */
+    fun scanExisting() {
+        val h = helper ?: return
+        val list = try { h.deviceList ?: emptyList() } catch (e: Exception) { note("deviceList failed: ${e.message}"); emptyList() }
+        note("library sees ${list.size} USB device(s): " + list.joinToString { "${it.productName ?: it.deviceName} video=${isVideo(it)}" })
+        if (device == null) list.firstOrNull { isVideo(it) }?.let { callback.onAttach(it) }
     }
 
     fun release() {
@@ -152,6 +163,7 @@ class UsbCamera(
 
     private val callback = object : ICameraHelper.StateCallback {
         override fun onAttach(device: UsbDevice) {
+            note("attach ${device.productName ?: device.deviceName} class=${device.deviceClass} video=${isVideo(device)}")
             if (!isVideo(device)) return
             if (this@UsbCamera.device == null) {
                 this@UsbCamera.device = device
@@ -160,10 +172,12 @@ class UsbCamera(
         }
 
         override fun onDeviceOpen(device: UsbDevice, isFirstOpen: Boolean) {
+            note("device open (permission ok)")
             helper?.openCamera()
         }
 
         override fun onCameraOpen(device: UsbDevice) {
+            note("camera open")
             opened = true
             helper?.startPreview()
             helper?.previewSize?.let { width = it.width; height = it.height }
@@ -188,7 +202,12 @@ class UsbCamera(
             }
         }
 
+        override fun onError(device: UsbDevice?, e: com.herohan.uvcapp.CameraException?) {
+            note("error: ${e?.message}")
+        }
+
         override fun onCancel(device: UsbDevice) {
+            note("permission refused or cancelled")
             // Permission refused: try again next time it is plugged in.
             if (device == this@UsbCamera.device) this@UsbCamera.device = null
         }
@@ -230,7 +249,17 @@ class UsbCamera(
         .apply { timeZone = TimeZone.getTimeZone("UTC") }
         .format(Date())
 
+    private fun note(m: String) {
+        Log.i(TAG, m)
+        synchronized(LOG) {
+            LOG.addLast(SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()) + "  " + m)
+            while (LOG.size > 30) LOG.removeFirst()
+        }
+    }
+
     companion object {
+        /** Recent camera events, shown in Settings → Camera check. */
+        val LOG = ArrayDeque<String>()
         private const val TAG = "UsbCamera"
     }
 }

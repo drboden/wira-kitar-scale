@@ -97,6 +97,9 @@ class SettingsActivity : AppCompatActivity() {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
         })
+        col.addView(label("Camera check (send a photo of this to Klean support)"))
+        col.addView(note(cameraReport()).apply { alpha = 0.9f; textSize = 12f; setTextIsSelectable(true) })
+
         col.addView(button("Open Android settings (exit kiosk, change Home app)") {
             startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
         })
@@ -123,6 +126,30 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     // ---- small UI helpers ----
+
+    private fun cameraReport(): String {
+        val sb = StringBuilder()
+        val usb = getSystemService(android.content.Context.USB_SERVICE) as android.hardware.usb.UsbManager
+        val devs = usb.deviceList.values
+        sb.append("USB devices: ${devs.size}\n")
+        for (d in devs) {
+            val video = d.deviceClass == 14 || (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == 14 }
+            sb.append("• ${d.productName ?: d.deviceName}  ${"%04x:%04x".format(d.vendorId, d.productId)}  class=${d.deviceClass}  video=$video  permission=${usb.hasPermission(d)}\n")
+        }
+        try {
+            val cm = getSystemService(android.content.Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+            sb.append("Android cameras: ")
+            sb.append(cm.cameraIdList.joinToString { id ->
+                val f = cm.getCameraCharacteristics(id).get(android.hardware.camera2.CameraCharacteristics.LENS_FACING)
+                id + "=" + when (f) { 0 -> "front"; 1 -> "back"; 2 -> "external"; else -> "?" }
+            })
+            sb.append("\n")
+        } catch (e: Exception) { sb.append("Android cameras: error ${e.message}\n") }
+        sb.append("Camera permission: ${checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED}\n")
+        sb.append("Recent camera events:\n")
+        synchronized(UsbCamera.LOG) { if (UsbCamera.LOG.isEmpty()) sb.append("(none)\n") else UsbCamera.LOG.forEach { sb.append(it).append("\n") } }
+        return sb.toString()
+    }
 
     private fun title(t: String) = TextView(this).apply { text = t; textSize = 24f; setPadding(0, 0, 0, dp(8)) }
     private fun note(t: String) = TextView(this).apply { text = t; textSize = 13f; alpha = 0.6f }
