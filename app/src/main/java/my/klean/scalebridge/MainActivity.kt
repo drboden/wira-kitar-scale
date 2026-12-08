@@ -164,6 +164,8 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         setIntent(intent)
         if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
             scale.start(Settings.load(this))
+            // The overhead camera: connect to it straight away (permission is already granted).
+            webView.postDelayed({ camera.scanExisting() }, 1500)
         }
     }
 

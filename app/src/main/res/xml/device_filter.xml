@@ -8,4 +8,6 @@
     <usb-device vendor-id="6790" />
     <!-- Silicon Labs CP210x -->
     <usb-device vendor-id="4292" />
+    <!-- Any USB video (UVC) camera: lets Android remember "always allow" for the overhead camera -->
+    <usb-device class="14" />
 </resources>
