@@ -34,7 +34,8 @@ data class Settings(
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val d = Settings()
             return Settings(
-                dashboardUrl = p.getString("url", d.dashboardUrl) ?: d.dashboardUrl,
+                dashboardUrl = (p.getString("url", d.dashboardUrl) ?: d.dashboardUrl)
+                    .let { if (it.isBlank() || it.contains("YOUR-HERCULES")) d.dashboardUrl else it },
                 baudRate = p.getInt("baud", d.baudRate),
                 dataBits = p.getInt("dataBits", d.dataBits),
                 parity = p.getString("parity", d.parity) ?: d.parity,
