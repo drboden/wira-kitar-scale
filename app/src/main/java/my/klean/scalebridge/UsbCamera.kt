@@ -116,14 +116,15 @@ class UsbCamera(
         preview.visibility = View.GONE
     }
 
-    fun capture(requestId: String) {
+    fun capture(requestId: String, stamp: JSONObject? = null) {
         val h = helper
         if (h == null || !opened) {
             listener.onCameraPhoto(error(requestId, "camera_not_connected"))
             return
         }
         val out = ByteArrayOutputStream()
-        val takenAt = isoNow()
+        val takenDate = Date()
+        val takenAt = isoFormat(takenDate)
         val options = IImageCapture.OutputFileOptions.Builder(out).build()
         try {
             h.takePicture(options, object : IImageCapture.OnImageCaptureCallback {
@@ -145,6 +146,20 @@ class UsbCamera(
                         .put("takenAt", takenAt)
                         .put("sha256", sha256(bytes))
                         .put("cameraName", device?.productName ?: "USB camera")
+                    if (stamp != null) {
+                        try {
+                            val stamped = PhotoStamp.stamp(bytes, stamp, takenDate)
+                            val sb = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeByteArray(stamped, 0, stamped.size, sb)
+                            result.put("stampedBase64", Base64.encodeToString(stamped, Base64.NO_WRAP))
+                                .put("stampedSha256", sha256(stamped))
+                                .put("stampedWidth", sb.outWidth)
+                                .put("stampedHeight", sb.outHeight)
+                        } catch (e: Exception) {
+                            note("stamp failed: ${e.message}")
+                            result.put("stampError", e.message ?: "stamp failed")
+                        }
+                    }
                     listener.onCameraPhoto(result)
                 }
 
@@ -245,9 +260,9 @@ class UsbCamera(
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-    private fun isoNow(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+    private fun isoFormat(d: Date): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
         .apply { timeZone = TimeZone.getTimeZone("UTC") }
-        .format(Date())
+        .format(d)
 
     private fun note(m: String) {
         Log.i(TAG, m)

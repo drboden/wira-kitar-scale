@@ -11,8 +11,8 @@ android {
         applicationId = "my.klean.scalebridge"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.8"
+        versionCode = 10
+        versionName = "1.9"
 
         // Put your Hercules recycler dashboard address here before building.
         // It can also be changed later on the tablet in Settings (hold the gear icon).
@@ -44,6 +44,8 @@ dependencies {
     implementation("com.github.mik3y:usb-serial-for-android:3.8.1")
     // Overhead USB (UVC) camera for bag photos
     implementation("com.herohan:UVCAndroid:1.0.12")
+    // QR code on stamped bag photos
+    implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.3")

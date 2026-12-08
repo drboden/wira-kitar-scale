@@ -470,6 +470,21 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         fun capture(requestId: String) {
             runOnUiThread { camera.capture(requestId) }
         }
+
+        /** True in app versions that can stamp photos (1.9+). */
+        @JavascriptInterface
+        fun canStamp(): Boolean = true
+
+        /**
+         * Like capture(), but the photo event also carries a stamped copy (stampedBase64,
+         * stampedSha256) with time, centre, collector, weight, material and a verification QR.
+         * stampJson: {centreCode, centreName, collectorId, weightKg, material, bagRef, verifyUrl}
+         */
+        @JavascriptInterface
+        fun captureStamped(requestId: String, stampJson: String) {
+            val stamp = try { JSONObject(stampJson) } catch (_: Exception) { null }
+            runOnUiThread { camera.capture(requestId, stamp) }
+        }
     }
 
     // ---- helpers ----
