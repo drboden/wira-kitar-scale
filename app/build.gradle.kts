@@ -16,7 +16,7 @@ android {
 
         // Put your Hercules recycler dashboard address here before building.
         // It can also be changed later on the tablet in Settings (hold the gear icon).
-        buildConfigField("String", "DEFAULT_DASHBOARD_URL", "\"https://klean.onhercules.app/wira-kitar/kiosk\"")
+        buildConfigField("String", "DEFAULT_DASHBOARD_URL", "\"https://klean.asia/wira-kitar/kiosk\"")
     }
 
     buildFeatures {
