@@ -11,8 +11,8 @@ android {
         applicationId = "my.klean.scalebridge"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         // Put your Hercules recycler dashboard address here before building.
         // It can also be changed later on the tablet in Settings (hold the gear icon).
@@ -42,6 +42,8 @@ android {
 dependencies {
     // Reads FTDI, Prolific (PL2303), CH340/CH341 and Silicon Labs CP210x USB-serial adapters
     implementation("com.github.mik3y:usb-serial-for-android:3.8.1")
+    // Overhead USB (UVC) camera for bag photos
+    implementation("com.herohan:UVCAndroid:1.0.12")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.3")

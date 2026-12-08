@@ -97,6 +97,9 @@ class SettingsActivity : AppCompatActivity() {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
         })
+        col.addView(button("Open Android settings (exit kiosk, change Home app)") {
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
+        })
         col.addView(button("Cancel") { finish() })
 
         setContentView(ScrollView(this).apply { addView(col) })

@@ -1,6 +1,8 @@
 package my.klean.scalebridge
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.hardware.usb.UsbManager
 import android.net.Uri
@@ -11,6 +13,7 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -34,12 +37,14 @@ import java.io.File
  *   window.addEventListener('klean-scale', e => e.detail)          // every parsed reading
  *   window.addEventListener('klean-scale-status', e => e.detail)   // connected / disconnected
  *   window.KleanScale.getLatest()                                  // latest reading as JSON text
+ * The overhead USB camera is offered as window.KleanCamera (see UsbCamera).
  * All saving and uploading is done by the dashboard itself.
  */
-class MainActivity : AppCompatActivity(), ScaleReader.Listener {
+class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listener {
 
     private lateinit var webView: WebView
     private lateinit var scale: ScaleReader
+    private lateinit var camera: UsbCamera
     private var loadedUrl: String? = null
     private var activeSettings: Settings? = null
     private var lastPush = 0L
@@ -91,6 +96,15 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener {
 
         setupWebView()
         scale = ScaleReader(this, this)
+        camera = UsbCamera(this, root, this)
+        gear.bringToFront()
+
+        // The front camera (QR scanning) and USB cameras both need the camera permission.
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAMERA)
+        } else {
+            camera.start()
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -128,7 +142,16 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener {
         }
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_CAMERA) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) camera.start()
+            else Toast.makeText(this, "Camera permission is needed for QR scanning and bag photos", Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onDestroy() {
+        camera.release()
         scale.release()
         webView.destroy()
         super.onDestroy()
@@ -148,16 +171,32 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
         webView.addJavascriptInterface(Bridge(), "KleanScale")
+        webView.addJavascriptInterface(CameraBridge(), "KleanCamera")
 
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 // Tell the freshly loaded page where the scale stands.
                 pushStatus()
                 scale.latest?.let { pushReading(it) }
+                dispatch("klean-camera-status", camera.statusJson())
             }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            // Lets the dashboard use the tablet's own camera (QR scanning) through getUserMedia,
+            // but only for the dashboard's own address.
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val dash = Uri.parse(targetUrl(Settings.load(this@MainActivity)))
+                val origin = request.origin
+                val sameSite = origin != null && origin.scheme == dash.scheme && origin.host == dash.host
+                val wanted = request.resources.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE }
+                runOnUiThread {
+                    if (sameSite && wanted.isNotEmpty() &&
+                        checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                    ) request.grant(wanted.toTypedArray()) else request.deny()
+                }
+            }
+
             override fun onShowFileChooser(
                 view: WebView?,
                 callback: ValueCallback<Array<Uri>>?,
@@ -278,6 +317,41 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener {
         }
     }
 
+    // ---- overhead camera -> page ----
+
+    override fun onCameraStatus(status: JSONObject) {
+        runOnUiThread { dispatch("klean-camera-status", status) }
+    }
+
+    override fun onCameraPhoto(result: JSONObject) {
+        runOnUiThread { dispatch("klean-camera-photo", result) }
+    }
+
+    // ---- what the dashboard can call: window.KleanCamera.* ----
+
+    inner class CameraBridge {
+        @JavascriptInterface
+        fun isAvailable(): Boolean = camera.connected
+
+        @JavascriptInterface
+        fun getStatus(): String = camera.statusJson().toString()
+
+        @JavascriptInterface
+        fun showPreview(x: Double, y: Double, w: Double, h: Double) {
+            runOnUiThread { camera.showPreview(x, y, w, h) }
+        }
+
+        @JavascriptInterface
+        fun hidePreview() {
+            runOnUiThread { camera.hidePreview() }
+        }
+
+        @JavascriptInterface
+        fun capture(requestId: String) {
+            runOnUiThread { camera.capture(requestId) }
+        }
+    }
+
     // ---- helpers ----
 
     private fun openSettings() {
@@ -296,6 +370,7 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener {
 
     companion object {
         const val EXTRA_OPEN_TEST = "open_test"
+        private const val REQ_CAMERA = 41
         const val TEST_PAGE = "file:///android_asset/scale-test.html"
     }
 }
