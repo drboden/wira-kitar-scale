@@ -173,6 +173,17 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         }
     }
 
+    // Save the sign-in to disk now, so a power cut or restart doesn't log the tablet out.
+    override fun onPause() {
+        super.onPause()
+        CookieManager.getInstance().flush()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        CookieManager.getInstance().flush()
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_CAMERA) {
