@@ -127,8 +127,14 @@ class ScaleReader(
             try { p.setDTR(true); p.setRTS(true) } catch (_: Exception) { }
             port = p
             synchronized(buffer) { buffer.setLength(0) }
+            sawLineEnd = false
             recent.clear()
-            io = SerialInputOutputManager(p, this).also { it.start() }
+            io = SerialInputOutputManager(p, this).also {
+                // Older Android (8.x) fails with "Queueing USB request failed" when the read buffer is larger
+                // than one USB packet, which drops the connection every few seconds.
+                try { it.readBufferSize = p.readEndpoint.maxPacketSize } catch (_: Exception) { }
+                it.start()
+            }
             setStatus(true, Lang.str(context, R.string.st_connected, deviceName, settings.baudRate))
         } catch (e: Exception) {
             setStatus(false, Lang.str(context, R.string.st_cannot_start, e.message ?: ""))
@@ -156,13 +162,41 @@ class ScaleReader(
 
     // ---- data from the indicator (runs on a background thread) ----
 
+    /** The last bytes received, shown as hex on the scale test page so an unknown format can be worked out. */
+    private val recentBytes = ArrayDeque<Byte>()
+    @Volatile private var sawLineEnd = false
+
+    private fun recentHex(): String = synchronized(recentBytes) {
+        recentBytes.joinToString(" ") { String.format("%02X", it.toInt() and 0xFF) }
+    }
+
     override fun onNewData(data: ByteArray) {
-        val text = String(data, Charsets.US_ASCII)
+        synchronized(recentBytes) {
+            data.forEach { recentBytes.addLast(it) }
+            while (recentBytes.size > 32) recentBytes.removeFirst()
+        }
+        // ISO-8859-1 keeps every byte as one character, so nothing is lost before the hex view.
+        val text = String(data, Charsets.ISO_8859_1)
         val lines = mutableListOf<String>()
         synchronized(buffer) {
             buffer.append(text)
             while (true) {
-                val idx = buffer.indexOfFirst { it == '\r' || it == '\n' || it == '\u0002' || it == '\u0003' }
+                var idx = buffer.indexOfFirst { it == '\r' || it == '\n' || it == '\u0002' || it == '\u0003' }
+                if (idx >= 0) sawLineEnd = true
+                if (idx < 0 && !sawLineEnd) {
+                    // Some indicators (Yaohua-style) send "=xxxxxxx=xxxxxxx..." with no line ends: split at each '='.
+                    val first = buffer.indexOf("=")
+                    if (first > 0) { buffer.delete(0, first); continue }
+                    if (first == 0) {
+                        val next = buffer.indexOf("=", 1)
+                        if (next > 0) {
+                            val line = buffer.substring(0, next).trim()
+                            buffer.delete(0, next)
+                            if (line.length > 1) lines.add(line)
+                            continue
+                        }
+                    }
+                }
                 if (idx < 0) break
                 val line = buffer.substring(0, idx).trim()
                 buffer.delete(0, idx + 1)
@@ -185,7 +219,7 @@ class ScaleReader(
         val parsed = WeightParser.parse(line, settings)
         if (parsed == null) {
             // Still show unparsed lines on the test page so the format can be worked out.
-            val raw = Reading(Double.NaN, "", false, line, System.currentTimeMillis())
+            val raw = Reading(Double.NaN, "", false, "$line   | bytes: ${recentHex()}", System.currentTimeMillis())
             main.post { listener.onReading(raw) }
             return
         }

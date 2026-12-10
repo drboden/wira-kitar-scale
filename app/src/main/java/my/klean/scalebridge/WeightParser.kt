@@ -50,6 +50,13 @@ object WeightParser {
             return Parsed(w * s.multiplier, "kg", stableFlag(line))
         }
 
+        // Yaohua-style continuous output: "=" then the weight with its digits reversed, e.g. "=05.2100" is 12.50.
+        val yaohua = Regex("""^=\s*([0-9.]+)\s*([+-])?$""").find(line.trim())
+        if (yaohua != null) {
+            val w = yaohua.groupValues[1].reversed().toDoubleOrNull()
+            if (w != null) return Parsed((if (yaohua.groupValues[2] == "-") -w else w) * s.multiplier, "kg", null)
+        }
+
         // Prefer a number that has a unit after it; otherwise take the first number on the line.
         var chosen: MatchResult? = null
         for (m in numberWithUnit.findAll(line)) {
