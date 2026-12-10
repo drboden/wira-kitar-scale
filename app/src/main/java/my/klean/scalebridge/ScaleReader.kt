@@ -133,6 +133,9 @@ class ScaleReader(
                 // Older Android (8.x) fails with "Queueing USB request failed" when the read buffer is larger
                 // than one USB packet, which drops the connection every few seconds.
                 try { it.readBufferSize = p.readEndpoint.maxPacketSize } catch (_: Exception) { }
+                // A read timeout makes the library use plain bulk transfers instead of queued USB requests,
+                // which is the call that fails on this Rockchip / Android 8.1 tablet.
+                try { it.readTimeout = 200 } catch (_: Exception) { }
                 it.start()
             }
             setStatus(true, Lang.str(context, R.string.st_connected, deviceName, settings.baudRate))
@@ -151,7 +154,7 @@ class ScaleReader(
     }
 
     private fun scheduleRetry() {
-        main.postDelayed({ if (!connected) open() }, 3000)
+        main.postDelayed({ if (!connected) open() }, 1500)
     }
 
     private fun setStatus(isConnected: Boolean, message: String) {
@@ -207,11 +210,21 @@ class ScaleReader(
         lines.forEach { handleLine(it) }
     }
 
+    /** Quiet reconnects in a row after a read error; the kiosk is only told "disconnected" if these fail. */
+    @Volatile private var quietRetries = 0
+
     override fun onRunError(e: Exception) {
         main.post {
             closePort()
-            setStatus(false, Lang.str(context, R.string.st_disconnected, e.message ?: Lang.str(context, R.string.st_unplugged)))
-            scheduleRetry()
+            if (quietRetries < 3) {
+                // A brief USB hiccup: reopen straight away without flashing "disconnected" on the kiosk.
+                quietRetries++
+                main.postDelayed({ open() }, 300)
+            } else {
+                quietRetries = 0
+                setStatus(false, Lang.str(context, R.string.st_disconnected, e.message ?: Lang.str(context, R.string.st_unplugged)))
+                scheduleRetry()
+            }
         }
     }
 
@@ -223,6 +236,7 @@ class ScaleReader(
             main.post { listener.onReading(raw) }
             return
         }
+        quietRetries = 0
         recent.addLast(parsed.weight)
         while (recent.size > settings.stableCount) recent.removeFirst()
         val computedStable = recent.size >= settings.stableCount &&
