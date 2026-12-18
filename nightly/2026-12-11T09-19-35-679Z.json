@@ -1,0 +1,42 @@
+{
+  "started_at": "2026-12-11T09:19:35.679Z",
+  "dry_run": false,
+  "network": "testnet",
+  "batches": [
+    {
+      "centre_id": "C003",
+      "date": "2026-11-25",
+      "expected": 1,
+      "exported": 1,
+      "result": "FAILED",
+      "error": "Error: Record ? (outbound) is missing \"record_id\"\n"
+    },
+    {
+      "centre_id": "WK",
+      "date": "2026-12-10",
+      "expected": 2,
+      "exported": 2,
+      "batch_id": "WK-2026-12-10",
+      "root": "c4fe261977af7e4bad0f22b522b6ab4a6c464654637ec82c83612da8607d1583",
+      "anchor": {
+        "method": "hedera",
+        "network": "testnet",
+        "topic_id": "0.0.11591767",
+        "sequence_number": "5",
+        "transaction_id": "0.0.11587885@1796980768.729466563",
+        "consensus_timestamp": "1796980776.903771606",
+        "status": "anchored",
+        "hedera_status": "SUCCESS",
+        "explorer": "https://hashscan.io/testnet/topic/0.0.11591767"
+      },
+      "import": {
+        "ok": true,
+        "batch_id": "WK-2026-12-10",
+        "records": 2
+      },
+      "result": "anchored and imported"
+    }
+  ],
+  "finished_at": "2026-12-11T09:19:48.091Z",
+  "failed": 1
+}
