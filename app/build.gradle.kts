@@ -11,8 +11,8 @@ android {
         applicationId = "my.klean.scalebridge"
         minSdk = 24
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.13"
+        versionCode = 15
+        versionName = "1.14"
 
         // Put your Hercules recycler dashboard address here before building.
         // It can also be changed later on the tablet in Settings (hold the gear icon).
@@ -49,4 +49,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
+    // The tablet's own rear camera for bag photos
+    implementation("androidx.camera:camera-core:1.3.4")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
 }

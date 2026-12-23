@@ -46,14 +46,14 @@ import java.io.File
  *   window.addEventListener('klean-scale', e => e.detail)          // every parsed reading
  *   window.addEventListener('klean-scale-status', e => e.detail)   // connected / disconnected
  *   window.KleanScale.getLatest()                                  // latest reading as JSON text
- * The overhead USB camera is offered as window.KleanCamera (see UsbCamera).
+ * The bag-photo camera (USB overhead or the tablet's rear camera) is offered as window.KleanCamera (see CameraHub).
  * All saving and uploading is done by the dashboard itself.
  */
 class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listener {
 
     private lateinit var webView: WebView
     private lateinit var scale: ScaleReader
-    private lateinit var camera: UsbCamera
+    private lateinit var camera: CameraHub
     private lateinit var diag: TextView
     private var lastJsError = ""
     private var loadSeq = 0
@@ -124,16 +124,23 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
 
         setupWebView()
         scale = ScaleReader(this, this)
-        camera = UsbCamera(this, root, this)
+        camera = CameraHub(this, root, this)
+        camera.setMode(Settings.load(this).cameraSource)
         gear.bringToFront()
         diag.bringToFront()
 
-        // The front camera (QR scanning) and USB cameras both need the camera permission.
+        // The front camera (QR scanning), rear and USB cameras need the camera permission;
+        // a Bluetooth scale needs the Bluetooth permission on Android 12 and later.
+        val wanted = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAMERA)
+            wanted += Manifest.permission.CAMERA
         } else {
             camera.start()
         }
+        if (Build.VERSION.SDK_INT >= 31 && Settings.load(this).scaleSource == "bluetooth" &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) wanted += Manifest.permission.BLUETOOTH_CONNECT
+        if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), REQ_CAMERA)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -157,6 +164,7 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         }
         // Only (re)connect when settings changed or the scale isn't connected,
         // so returning from the camera doesn't interrupt a weighing.
+        camera.setMode(s.cameraSource)
         if (s != activeSettings || !scale.connected) {
             activeSettings = s
             scale.start(s)
@@ -167,7 +175,8 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
-            scale.start(Settings.load(this))
+            val s = Settings.load(this)
+            if (s.scaleSource != "bluetooth") scale.start(s)
             // The overhead camera: connect to it straight away (permission is already granted).
             webView.postDelayed({ camera.scanExisting() }, 1500)
         }
@@ -187,8 +196,17 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_CAMERA) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) camera.start()
-            else Toast.makeText(this, Lang.str(this, R.string.cam_perm), Toast.LENGTH_LONG).show()
+            permissions.forEachIndexed { i, p ->
+                val ok = grantResults.getOrNull(i) == PackageManager.PERMISSION_GRANTED
+                when (p) {
+                    Manifest.permission.CAMERA ->
+                        if (ok) camera.start()
+                        else Toast.makeText(this, Lang.str(this, R.string.cam_perm), Toast.LENGTH_LONG).show()
+                    Manifest.permission.BLUETOOTH_CONNECT ->
+                        if (ok) scale.start(Settings.load(this))
+                        else Toast.makeText(this, "Bluetooth permission is needed to read the Bluetooth scale", Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 

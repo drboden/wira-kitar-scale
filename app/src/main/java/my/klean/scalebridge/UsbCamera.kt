@@ -36,7 +36,7 @@ class UsbCamera(
     private val activity: Activity,
     private val root: FrameLayout,
     private val listener: Listener
-) {
+) : KioskCamera {
     interface Listener {
         fun onCameraStatus(status: JSONObject)
         fun onCameraPhoto(result: JSONObject)
@@ -69,7 +69,7 @@ class UsbCamera(
         })
     }
 
-    val connected: Boolean get() = opened
+    override val connected: Boolean get() = opened
 
     fun start() {
         if (helper != null) return
@@ -95,14 +95,14 @@ class UsbCamera(
         device = null
     }
 
-    fun statusJson(): JSONObject = JSONObject()
+    override fun statusJson(): JSONObject = JSONObject()
         .put("connected", opened)
         .put("name", device?.productName ?: device?.deviceName ?: JSONObject.NULL)
         .put("width", width)
         .put("height", height)
 
     /** Position in CSS pixels, relative to the WebView (which fills the screen). */
-    fun showPreview(x: Double, y: Double, w: Double, h: Double) {
+    override fun showPreview(x: Double, y: Double, w: Double, h: Double) {
         val d = activity.resources.displayMetrics.density
         val lp = FrameLayout.LayoutParams((w * d).toInt().coerceAtLeast(1), (h * d).toInt().coerceAtLeast(1))
         lp.leftMargin = (x * d).toInt()
@@ -112,11 +112,11 @@ class UsbCamera(
         preview.bringToFront()
     }
 
-    fun hidePreview() {
+    override fun hidePreview() {
         preview.visibility = View.GONE
     }
 
-    fun capture(requestId: String, stamp: JSONObject? = null) {
+    override fun capture(requestId: String, stamp: JSONObject?) {
         val h = helper
         if (h == null || !opened) {
             listener.onCameraPhoto(error(requestId, "camera_not_connected"))

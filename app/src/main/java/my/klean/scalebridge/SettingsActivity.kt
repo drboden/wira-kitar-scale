@@ -1,6 +1,11 @@
 package my.klean.scalebridge
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.ViewGroup
@@ -27,6 +32,17 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var stableTol: EditText
     private lateinit var regex: EditText
     private lateinit var multiplier: EditText
+    private lateinit var scaleSource: Spinner
+    private lateinit var btDevice: Spinner
+    private lateinit var cameraSource: Spinner
+    private var paired: List<Pair<String, String>> = emptyList()   // address to name
+
+    private val scaleSources = listOf("usb" to "USB cable", "bluetooth" to "Bluetooth adapter (HC-04 / HC-06)")
+    private val cameraSources = listOf(
+        "auto" to "Automatic: USB camera if plugged in, otherwise the tablet's rear camera",
+        "rear" to "Tablet rear camera",
+        "usb" to "USB overhead camera"
+    )
 
     private val baudRates = listOf("1200", "2400", "4800", "9600", "19200", "38400", "57600", "115200")
     private val parities = listOf("none", "even", "odd")
@@ -52,6 +68,24 @@ class SettingsActivity : AppCompatActivity() {
             setSingleLine(true)
         }
         col.addView(url)
+
+        col.addView(label("Scale connection"))
+        scaleSource = spinner(scaleSources.map { it.second }, scaleSources.firstOrNull { it.first == s.scaleSource }?.second ?: scaleSources[0].second)
+        col.addView(scaleSource)
+
+        col.addView(label("Bluetooth scale adapter (pair it first in Android Bluetooth settings; PIN is usually 1234)"))
+        paired = pairedDevices()
+        val names = if (paired.isEmpty()) listOf("(no paired Bluetooth devices)") else paired.map { "${it.second}  ·  ${it.first}" }
+        val current = paired.indexOfFirst { it.first == s.btAddress }
+        btDevice = spinner(names, names.getOrElse(current) { names[0] })
+        col.addView(btDevice)
+        col.addView(button("Open Android Bluetooth settings (to pair the adapter)") {
+            startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+        })
+
+        col.addView(label("Camera for bag photos"))
+        cameraSource = spinner(cameraSources.map { it.second }, cameraSources.firstOrNull { it.first == s.cameraSource }?.second ?: cameraSources[0].second)
+        col.addView(cameraSource)
 
         col.addView(label("Baud rate (must match the indicator; 9600 is the usual default)"))
         baud = spinner(baudRates, s.baudRate.toString())
@@ -119,10 +153,34 @@ class SettingsActivity : AppCompatActivity() {
             stableCount = stableCount.text.toString().toIntOrNull()?.coerceIn(1, 50) ?: old.stableCount,
             stableTolerance = stableTol.text.toString().toDoubleOrNull()?.coerceAtLeast(0.0) ?: old.stableTolerance,
             customRegex = regex.text.toString().trim(),
-            multiplier = multiplier.text.toString().toDoubleOrNull()?.takeIf { it > 0 } ?: old.multiplier
+            multiplier = multiplier.text.toString().toDoubleOrNull()?.takeIf { it > 0 } ?: old.multiplier,
+            scaleSource = scaleSources[scaleSource.selectedItemPosition.coerceIn(0, scaleSources.size - 1)].first,
+            btAddress = paired.getOrNull(btDevice.selectedItemPosition)?.first ?: old.btAddress,
+            btName = paired.getOrNull(btDevice.selectedItemPosition)?.second ?: old.btName,
+            cameraSource = cameraSources[cameraSource.selectedItemPosition.coerceIn(0, cameraSources.size - 1)].first
         )
         Settings.save(this, s)
         Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_BT && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) recreate()
+    }
+
+    /** Paired (bonded) Bluetooth devices, newest-first order as Android gives them. */
+    @SuppressLint("MissingPermission")
+    private fun pairedDevices(): List<Pair<String, String>> {
+        if (Build.VERSION.SDK_INT >= 31 &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQ_BT)
+            return emptyList()
+        }
+        return try {
+            val adapter = (getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter ?: return emptyList()
+            adapter.bondedDevices.orEmpty().map { it.address to (it.name ?: "Unnamed device") }
+        } catch (_: Exception) { emptyList() }
     }
 
     // ---- small UI helpers ----
@@ -175,4 +233,8 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val REQ_BT = 52
+    }
 }

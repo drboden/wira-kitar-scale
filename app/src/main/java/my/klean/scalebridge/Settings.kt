@@ -14,7 +14,11 @@ data class Settings(
     val stableCount: Int = 5,             // readings that must agree before the weight counts as stable
     val stableTolerance: Double = 0.02,   // how close (in kg) those readings must be
     val customRegex: String = "",         // optional: first capture group = the weight
-    val multiplier: Double = 1.0          // e.g. 0.001 if the indicator sends grams with no unit
+    val multiplier: Double = 1.0,         // e.g. 0.001 if the indicator sends grams with no unit
+    val scaleSource: String = "usb",      // usb | bluetooth
+    val btAddress: String = "",           // paired Bluetooth serial adapter (e.g. HC-04 / HC-06)
+    val btName: String = "",
+    val cameraSource: String = "auto"     // auto (USB camera if plugged in, else rear) | rear | usb
 ) {
     fun parityValue(): Int = when (parity) {
         "even" -> UsbSerialPort.PARITY_EVEN
@@ -44,7 +48,11 @@ data class Settings(
                 stableCount = p.getInt("stableCount", d.stableCount),
                 stableTolerance = p.getFloat("stableTol", d.stableTolerance.toFloat()).toDouble(),
                 customRegex = p.getString("regex", d.customRegex) ?: d.customRegex,
-                multiplier = p.getFloat("mult", d.multiplier.toFloat()).toDouble()
+                multiplier = p.getFloat("mult", d.multiplier.toFloat()).toDouble(),
+                scaleSource = p.getString("scaleSource", d.scaleSource) ?: d.scaleSource,
+                btAddress = p.getString("btAddress", d.btAddress) ?: d.btAddress,
+                btName = p.getString("btName", d.btName) ?: d.btName,
+                cameraSource = p.getString("cameraSource", d.cameraSource) ?: d.cameraSource
             )
         }
 
@@ -60,6 +68,10 @@ data class Settings(
                 .putFloat("stableTol", s.stableTolerance.toFloat())
                 .putString("regex", s.customRegex)
                 .putFloat("mult", s.multiplier.toFloat())
+                .putString("scaleSource", s.scaleSource)
+                .putString("btAddress", s.btAddress)
+                .putString("btName", s.btName)
+                .putString("cameraSource", s.cameraSource)
                 .apply()
         }
     }

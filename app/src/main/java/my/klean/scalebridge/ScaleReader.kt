@@ -1,6 +1,11 @@
 package my.klean.scalebridge
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.PendingIntent
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothSocket
+import android.content.pm.PackageManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,11 +19,16 @@ import com.hoho.android.usbserial.driver.UsbSerialPort
 import com.hoho.android.usbserial.driver.UsbSerialProber
 import com.hoho.android.usbserial.util.SerialInputOutputManager
 import org.json.JSONObject
+import java.io.IOException
+import java.util.UUID
 
 /**
- * Reads the weighing indicator through a USB-to-RS232 adapter and reports each weight.
- * Reconnects by itself if the cable is pulled out and plugged back in.
+ * Reads the weighing indicator and reports each weight, either through a USB-to-RS232 cable
+ * or a Bluetooth RS232 adapter (classic Bluetooth serial / SPP, e.g. HC-04 or HC-06 slave).
+ * Reconnects by itself if the cable is pulled out or the Bluetooth link drops.
  */
+private val SPP: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+
 class ScaleReader(
     private val context: Context,
     private val listener: Listener
@@ -93,8 +103,13 @@ class ScaleReader(
         .put("message", statusMessage)
         .put("device", deviceName)
         .put("baud", settings.baudRate)
+        .put("source", settings.scaleSource)
 
     private fun open() {
+        if (settings.scaleSource == "bluetooth") {
+            openBluetooth()
+            return
+        }
         val drivers = UsbSerialProber.getDefaultProber().findAllDrivers(usbManager)
         if (drivers.isEmpty()) {
             setStatus(false, Lang.str(context, R.string.st_no_adapter))
@@ -147,15 +162,96 @@ class ScaleReader(
     }
 
     private fun closePort() {
+        btGeneration++
+        try { btSocket?.close() } catch (_: Exception) { }
+        btSocket = null
         try { io?.stop() } catch (_: Exception) { }
         io = null
         try { port?.close() } catch (_: Exception) { }
         port = null
     }
 
-    private fun scheduleRetry() {
-        main.postDelayed({ if (!connected) open() }, 1500)
+    private fun scheduleRetry(delayMs: Long = 1500) {
+        main.postDelayed({ if (!connected) open() }, delayMs)
     }
+
+    // ---- Bluetooth serial adapter ----
+
+    @Volatile private var btSocket: BluetoothSocket? = null
+    @Volatile private var btGeneration = 0
+
+    @SuppressLint("MissingPermission")
+    private fun openBluetooth() {
+        val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        if (adapter == null) {
+            setStatus(false, "This tablet has no Bluetooth.")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 31 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            setStatus(false, "Bluetooth permission needed. Reopen the app and tap Allow.")
+            return
+        }
+        if (!adapter.isEnabled) {
+            setStatus(false, "Bluetooth is off. Turn it on in Android settings.")
+            scheduleRetry(5000)
+            return
+        }
+        val address = settings.btAddress
+        if (address.isBlank()) {
+            setStatus(false, "No Bluetooth scale chosen. Hold the gear and pick it under Scale connection.")
+            return
+        }
+        val device = try { adapter.getRemoteDevice(address) } catch (e: Exception) {
+            setStatus(false, "Bluetooth address not valid: $address")
+            return
+        }
+        val label = settings.btName.ifBlank { try { device.name } catch (_: Exception) { null } ?: address }
+        deviceName = "$label (Bluetooth)"
+        setStatus(false, "Connecting to $label by Bluetooth…")
+        val gen = ++btGeneration
+        Thread {
+            var sock: BluetoothSocket? = null
+            try {
+                if (Build.VERSION.SDK_INT < 31) try { adapter.cancelDiscovery() } catch (_: Exception) { }
+                val first = device.createRfcommSocketToServiceRecord(SPP)
+                sock = first
+                try {
+                    first.connect()
+                } catch (e: IOException) {
+                    try { first.close() } catch (_: Exception) { }
+                    // Some cheap modules only accept an unencrypted link.
+                    val second = device.createInsecureRfcommSocketToServiceRecord(SPP)
+                    sock = second
+                    second.connect()
+                }
+                if (gen != btGeneration) { sock?.close(); return@Thread }
+                btSocket = sock
+                synchronized(buffer) { buffer.setLength(0) }
+                sawLineEnd = false
+                main.post {
+                    recent.clear()
+                    setStatus(true, "Scale connected: $label by Bluetooth at ${settings.baudRate} baud")
+                }
+                val input = sock!!.inputStream
+                val buf = ByteArray(256)
+                while (gen == btGeneration) {
+                    val n = input.read(buf)
+                    if (n < 0) throw IOException("link closed")
+                    if (n > 0) onNewData(buf.copyOf(n))
+                }
+            } catch (e: Exception) {
+                try { sock?.close() } catch (_: Exception) { }
+                if (gen == btGeneration) {
+                    btSocket = null
+                    setStatus(false, "Bluetooth scale not connected (${e.message ?: "no answer"}). Check it is switched on and powered. Retrying…")
+                    main.postDelayed({ if (!connected && gen == btGeneration) open() }, 3000)
+                }
+            }
+        }.apply { isDaemon = true; name = "bt-scale"; start() }
+    }
+
 
     private fun setStatus(isConnected: Boolean, message: String) {
         connected = isConnected
