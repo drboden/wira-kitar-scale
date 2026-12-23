@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
     private lateinit var scale: ScaleReader
     private lateinit var camera: CameraHub
     private lateinit var diag: TextView
+    private lateinit var scaleButton: TextView
     private var lastJsError = ""
     private var loadSeq = 0
     private var loadedUrl: String? = null
@@ -126,6 +127,29 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         scale = ScaleReader(this, this)
         camera = CameraHub(this, root, this)
         camera.setMode(Settings.load(this).cameraSource)
+        // Big green "Scale" button, shown whenever the tablet is on another dashboard page,
+        // so staff can always get straight back to the weighing screen.
+        scaleButton = TextView(this).apply {
+            text = "⚖  Back to scale"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(22), dp(14), dp(22), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(30).toFloat()
+                setColor(Color.parseColor("#066839"))
+                setStroke(dp(2), Color.WHITE)
+            }
+            elevation = dp(8).toFloat()
+            visibility = View.GONE
+            contentDescription = "Back to the scale screen"
+            setOnClickListener { goToScale() }
+        }
+        root.addView(scaleButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        ).apply { rightMargin = dp(64); bottomMargin = dp(16) })
+        scaleButton.bringToFront()
         gear.bringToFront()
         diag.bringToFront()
 
@@ -258,7 +282,13 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
                 return true
             }
 
+            // The dashboard changes pages without reloading, so check the address on every change.
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                updateScaleButton(url)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
+                updateScaleButton(url)
                 if (returnToKiosk(url)) return
                 val seq = loadSeq
                 webView.postDelayed({ checkNotBlank(seq) }, 8000)
@@ -354,6 +384,38 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
 
     private fun targetUrl(s: Settings): String =
         if (s.hasDashboard()) s.dashboardUrl.trim() else TEST_PAGE
+
+    /** The weighing screen: the kiosk address in Settings, or the site's standard kiosk page. */
+    private fun scaleUrl(): String {
+        val target = targetUrl(Settings.load(this))
+        if (target.contains("/kiosk")) return target
+        val t = Uri.parse(target)
+        return if (t.scheme != null && t.host != null) "${t.scheme}://${t.host}/wira-kitar/kiosk" else target
+    }
+
+    private fun onScalePage(url: String?): Boolean {
+        if (url == null) return true
+        if (url.startsWith("file:")) return true
+        val u = Uri.parse(url)
+        val k = Uri.parse(scaleUrl())
+        if (!u.host.equals(k.host, ignoreCase = true)) return true   // sign-in pages on other sites: no button
+        val p = u.path ?: ""
+        if (p.contains("auth") || p.contains("login") || p.contains("sign") || p.contains("callback")) return true
+        return p.startsWith(k.path ?: "/wira-kitar/kiosk")
+    }
+
+    private fun updateScaleButton(url: String?) {
+        runOnUiThread {
+            scaleButton.visibility = if (onScalePage(url)) View.GONE else View.VISIBLE
+            if (scaleButton.visibility == View.VISIBLE) scaleButton.bringToFront()
+        }
+    }
+
+    private fun goToScale() {
+        scaleButton.visibility = View.GONE
+        loadedUrl = scaleUrl()
+        webView.loadUrl(scaleUrl())
+    }
 
     private fun loadDashboard() {
         val url = targetUrl(Settings.load(this))
@@ -463,6 +525,12 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         @JavascriptInterface
         fun reloadDashboard() {
             runOnUiThread { loadDashboard() }
+        }
+
+        /** Lets a dashboard button jump straight to the weighing screen. */
+        @JavascriptInterface
+        fun openScale() {
+            runOnUiThread { goToScale() }
         }
     }
 
