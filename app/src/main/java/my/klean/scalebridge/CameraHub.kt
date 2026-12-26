@@ -47,6 +47,12 @@ class CameraHub(
         if (mode != "rear") usb.scanExisting()
     }
 
+    /** Frees the rear camera for the page's own camera use (QR scanning). True if it had to close it. */
+    fun freeForPage(): Boolean {
+        shown = null
+        return rear.closeNow()
+    }
+
     fun release() {
         usb.release()
         rear.release()

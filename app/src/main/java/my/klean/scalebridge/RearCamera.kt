@@ -98,7 +98,7 @@ class RearCamera(
         previewView.layoutParams = FrameLayout.LayoutParams(1, 1)
         previewShown = false
         root.removeCallbacks(closeLater)
-        root.postDelayed(closeLater, 30_000)
+        root.postDelayed(closeLater, 8_000)
     }
 
     override fun capture(requestId: String, stamp: JSONObject?) {
@@ -110,10 +110,19 @@ class RearCamera(
         if (bound && imageCapture != null) {
             take(requestId, stamp)
         } else {
-            bind()
-            // Give the camera a moment to set exposure and focus before the photo.
-            root.postDelayed({ take(requestId, stamp) }, 1500)
+            openThenTake(requestId, stamp, 1)
         }
+    }
+
+    /** The page wants a camera (QR scanning): let go of the rear camera straight away. Returns true if it was open. */
+    fun closeNow(): Boolean {
+        root.removeCallbacks(closeLater)
+        if (!bound) return false
+        previewView.alpha = 0f
+        previewView.layoutParams = FrameLayout.LayoutParams(1, 1)
+        previewShown = false
+        unbind()
+        return true
     }
 
     fun release() {
@@ -124,6 +133,19 @@ class RearCamera(
     }
 
     // ---- internals ----
+
+    /** The page may still be letting go of the camera after QR scanning, so try a few times. */
+    private fun openThenTake(requestId: String, stamp: JSONObject?, attempt: Int) {
+        bind()
+        if (bound) {
+            // Give the camera a moment to set exposure and focus before the photo.
+            root.postDelayed({ take(requestId, stamp) }, 1500)
+        } else if (attempt < 4) {
+            root.postDelayed({ openThenTake(requestId, stamp, attempt + 1) }, 1000)
+        } else {
+            listener.onCameraPhoto(CameraResult.error(requestId, "camera_busy"))
+        }
+    }
 
     private val closeLater = Runnable {
         if (!previewShown) unbind()
@@ -181,7 +203,7 @@ class RearCamera(
                 }
                 if (!previewShown) activity.runOnUiThread {
                     root.removeCallbacks(closeLater)
-                    root.postDelayed(closeLater, 30_000)
+                    root.postDelayed(closeLater, 8_000)
                 }
             }
 

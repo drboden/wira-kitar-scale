@@ -318,7 +318,13 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
                 runOnUiThread {
                     if (sameSite && wanted.isNotEmpty() &&
                         checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                    ) request.grant(wanted.toTypedArray()) else request.deny()
+                    ) {
+                        // Many tablets can only open one camera at a time: free the rear camera first
+                        // (it may still be open from the last bag photo), then let the page use the camera.
+                        val hadToClose = camera.freeForPage()
+                        if (hadToClose) webView.postDelayed({ request.grant(wanted.toTypedArray()) }, 600)
+                        else request.grant(wanted.toTypedArray())
+                    } else request.deny()
                 }
             }
 
