@@ -1,0 +1,24 @@
+[
+  {
+    "age_confirmed": true,
+    "collector_ref": "COL-0034",
+    "consent": true,
+    "created_at": "2026-12-07T08:34:30.452Z",
+    "language": "en",
+    "method": "whatsapp",
+    "notice_version": "1.0",
+    "parts_acknowledged": 5,
+    "record_id": "41ef71bc-b70e-4a89-a8d2-98ae476d295c",
+    "record_type": "consent",
+    "salt": "e44d1f844343b2cb71347cc2683c5d18"
+  },
+  {
+    "collector_ref": "COL-0034",
+    "created_at": "2026-12-07T08:34:30.452Z",
+    "event": "issued",
+    "issue_number": 1,
+    "record_id": "d71b0f77-e9df-48c2-8b65-136e8d2f96ae",
+    "record_type": "qr_issue",
+    "salt": "8698edd903e7823cf440fc458a3c91aa"
+  }
+]
