@@ -131,6 +131,19 @@ class SettingsActivity : AppCompatActivity() {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
         })
+        CrashLog.read(this)?.let { crash ->
+            col.addView(label("Last crash report (send this to Klean support)"))
+            col.addView(note(crash).apply { textSize = 11f; setTextIsSelectable(true) })
+            col.addView(button("Share crash report") {
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Wira Kitar Scale crash report")
+                    putExtra(Intent.EXTRA_TEXT, crash)
+                }, "Share crash report"))
+            })
+            col.addView(button("Clear crash report") { CrashLog.clear(this); recreate() })
+        }
+
         col.addView(label("Camera check (send a photo of this to Klean support)"))
         col.addView(note(cameraReport()).apply { alpha = 0.9f; textSize = 12f; setTextIsSelectable(true) })
 

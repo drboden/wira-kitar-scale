@@ -1,6 +1,8 @@
 package my.klean.scalebridge
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.util.Log
 import android.util.Size
@@ -170,8 +172,10 @@ class RearCamera(
                 try {
                     val bytes = toJpeg(image)
                     listener.onCameraPhoto(CameraResult.photo(requestId, bytes, takenDate, "Tablet rear camera", stamp))
-                } catch (e: Exception) {
-                    listener.onCameraPhoto(CameraResult.error(requestId, "capture_failed: ${e.message}"))
+                } catch (e: Throwable) {
+                    // Includes running out of memory: report it to the page instead of crashing the app.
+                    note("photo failed: $e")
+                    listener.onCameraPhoto(CameraResult.error(requestId, "capture_failed: ${e.message ?: e.javaClass.simpleName}"))
                 } finally {
                     image.close()
                 }
@@ -188,22 +192,34 @@ class RearCamera(
         })
     }
 
-    /** Upright JPEG, at most 1920 px wide, so it passes to the page quickly. */
+    /**
+     * Upright JPEG, at most 1920 px on its long side. The camera's JPEG is decoded at a reduced
+     * size (never at full sensor resolution), so large rear cameras can't run out of memory.
+     */
     private fun toJpeg(image: ImageProxy): ByteArray {
-        var bmp = image.toBitmap()
         val rot = image.imageInfo.rotationDegrees
-        if (rot != 0) {
-            val m = Matrix().apply { postRotate(rot.toFloat()) }
+        var bmp: Bitmap = if (image.format == ImageFormat.JPEG) {
+            val buf = image.planes[0].buffer
+            val jpeg = ByteArray(buf.remaining()).also { buf.get(it) }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+            BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: throw IllegalStateException("could not read the camera image")
+        } else {
+            image.toBitmap()
+        }
+        val longSide = maxOf(bmp.width, bmp.height)
+        val scale = if (longSide > MAX_SIDE) MAX_SIDE.toFloat() / longSide else 1f
+        if (rot != 0 || scale < 1f) {
+            val m = Matrix().apply {
+                if (scale < 1f) postScale(scale, scale)
+                if (rot != 0) postRotate(rot.toFloat())
+            }
             val r = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
             if (r != bmp) bmp.recycle()
             bmp = r
-        }
-        val maxW = 1920
-        if (bmp.width > maxW) {
-            val h = (bmp.height * maxW.toFloat() / bmp.width).toInt()
-            val s = Bitmap.createScaledBitmap(bmp, maxW, h, true)
-            if (s != bmp) bmp.recycle()
-            bmp = s
         }
         lastWidth = bmp.width
         lastHeight = bmp.height
@@ -223,5 +239,6 @@ class RearCamera(
 
     companion object {
         private const val TAG = "RearCamera"
+        private const val MAX_SIDE = 1920
     }
 }

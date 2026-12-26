@@ -85,6 +85,7 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        CrashLog.install(this)
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 

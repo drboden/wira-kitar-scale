@@ -43,7 +43,7 @@ object CameraResult {
                     .put("stampedSha256", sha256(stamped))
                     .put("stampedWidth", sb.outWidth)
                     .put("stampedHeight", sb.outHeight)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 result.put("stampError", e.message ?: "stamp failed")
             }
         }
