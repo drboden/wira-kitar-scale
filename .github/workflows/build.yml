@@ -26,7 +26,10 @@ jobs:
         env:
           KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
         run: |
-          if [ -n "$KS" ]; then mkdir -p ~/.android && echo "$KS" | base64 -d > ~/.android/debug.keystore; fi
+          if [ -n "$KS" ]; then
+            echo "$KS" | tr -d ' \r\n' | base64 -d > "$GITHUB_WORKSPACE/ci-signing.keystore"
+            keytool -list -v -keystore "$GITHUB_WORKSPACE/ci-signing.keystore" -storepass android | grep -m1 'SHA256:'
+          else echo "No DEBUG_KEYSTORE_B64 secret: using a random key"; fi
 
       - name: Build the app (debug APK)
         env:

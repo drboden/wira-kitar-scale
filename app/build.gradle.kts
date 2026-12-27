@@ -23,6 +23,17 @@ android {
         buildConfig = true
     }
 
+    // CI writes the fixed key here, so every build has the same signature
+    val ciKey = rootProject.file("ci-signing.keystore")
+    if (ciKey.exists()) {
+        signingConfigs.getByName("debug") {
+            storeFile = ciKey
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
