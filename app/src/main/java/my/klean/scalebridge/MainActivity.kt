@@ -155,14 +155,16 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
             Gravity.BOTTOM or Gravity.END
         ).apply { rightMargin = dp(64); bottomMargin = dp(16) })
         // Small "Dashboard" button on the weighing screen, to reach purchases, reports and settings.
-        dashButton = pill("🏠  Dashboard", "#CC1F2937", 16f).apply {
+        dashButton = pill("🏠  Dashboard", "#066839", 18f).apply {
             contentDescription = "Open the dashboard"
+            setPadding(dp(22), dp(12), dp(22), dp(12))
+            (background as android.graphics.drawable.GradientDrawable).setStroke(dp(2), Color.WHITE)
             setOnClickListener { goToDashboard() }
         }
         root.addView(dashButton, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.END
-        ).apply { rightMargin = dp(56); bottomMargin = dp(8) })
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        ).apply { bottomMargin = dp(12) })
         // Orange pill at the top when a newer app version is available.
         updateButton = pill("⬆  Update available", "#E0E67E22", 16f).apply {
             visibility = View.GONE
