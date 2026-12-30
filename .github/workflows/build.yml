@@ -40,7 +40,12 @@ jobs:
           ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Rename the app file
-        run: cp app/build/outputs/apk/debug/app-debug.apk WiraKitarScale.apk
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk WiraKitarScale.apk
+          CODE=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          printf '{"versionCode": %s, "versionName": "%s"}\n' "$CODE" "$NAME" > version.json
+          cat version.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -53,6 +58,6 @@ jobs:
           git config user.email "github-actions@users.noreply.github.com"
           git checkout --orphan apk-out
           git rm -rf --cached . > /dev/null
-          git add -f WiraKitarScale.apk
+          git add -f WiraKitarScale.apk version.json
           git commit -m "App build from ${GITHUB_SHA::7}"
           git push -f origin apk-out:apk

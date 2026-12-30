@@ -60,6 +60,7 @@ class SettingsActivity : AppCompatActivity() {
 
         col.addView(title("Wira Kitar scale settings"))
         col.addView(note("App version ${BuildConfig.VERSION_NAME}"))
+        col.addView(button("Check for app updates") { Updater.checkAndAsk(this) })
 
         col.addView(label("Dashboard address (your Hercules recycler dashboard)"))
         url = EditText(this).apply {

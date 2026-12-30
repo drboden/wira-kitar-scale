@@ -56,6 +56,10 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
     private lateinit var camera: CameraHub
     private lateinit var diag: TextView
     private lateinit var scaleButton: TextView
+    private lateinit var dashButton: TextView
+    private lateinit var updateButton: TextView
+    // True after staff tap "Dashboard": stop sending full page loads back to the kiosk
+    @Volatile private var browsingDashboard = false
     private var lastJsError = ""
     private var loadSeq = 0
     private var loadedUrl: String? = null
@@ -150,7 +154,27 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.END
         ).apply { rightMargin = dp(64); bottomMargin = dp(16) })
+        // Small "Dashboard" button on the weighing screen, to reach purchases, reports and settings.
+        dashButton = pill("🏠  Dashboard", "#CC1F2937", 16f).apply {
+            contentDescription = "Open the dashboard"
+            setOnClickListener { goToDashboard() }
+        }
+        root.addView(dashButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        ).apply { rightMargin = dp(56); bottomMargin = dp(8) })
+        // Orange pill at the top when a newer app version is available.
+        updateButton = pill("⬆  Update available", "#E0E67E22", 16f).apply {
+            visibility = View.GONE
+            setOnClickListener { pendingUpdate?.let { Updater.offer(this@MainActivity, it) } }
+        }
+        root.addView(updateButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        ).apply { topMargin = dp(8) })
         scaleButton.bringToFront()
+        dashButton.bringToFront()
+        updateButton.bringToFront()
         gear.bringToFront()
         diag.bringToFront()
 
@@ -166,6 +190,8 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
             checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
         ) wanted += Manifest.permission.BLUETOOTH_CONNECT
         if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), REQ_CAMERA)
+
+        webView.postDelayed(updateCheck, 20_000)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -348,6 +374,7 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
      */
     private fun returnToKiosk(url: String?): Boolean {
         val target = targetUrl(Settings.load(this))
+        if (browsingDashboard) return false
         if (url == null || !target.contains("/kiosk")) return false
         val t = Uri.parse(target)
         val u = Uri.parse(url)
@@ -413,12 +440,62 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
 
     private fun updateScaleButton(url: String?) {
         runOnUiThread {
-            scaleButton.visibility = if (onScalePage(url)) View.GONE else View.VISIBLE
+            val onScale = onScalePage(url)
+            scaleButton.visibility = if (onScale) View.GONE else View.VISIBLE
             if (scaleButton.visibility == View.VISIBLE) scaleButton.bringToFront()
+            dashButton.visibility = if (onScale && onKioskSite(url)) View.VISIBLE else View.GONE
+            if (onKioskSite(url)) browsingDashboard = false
+        }
+    }
+
+    private fun pill(label: String, color: String, size: Float) = TextView(this).apply {
+        text = label
+        textSize = size
+        setTextColor(Color.WHITE)
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(dp(18), dp(10), dp(18), dp(10))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            setColor(Color.parseColor(color))
+        }
+        elevation = dp(6).toFloat()
+    }
+
+    /** The weighing screen itself (not a sign-in page or the offline test page). */
+    private fun onKioskSite(url: String?): Boolean {
+        if (url == null || url.startsWith("file:")) return false
+        val u = Uri.parse(url)
+        val k = Uri.parse(scaleUrl())
+        return u.host != null && u.host.equals(k.host, ignoreCase = true) &&
+            (u.path ?: "").startsWith(k.path ?: "/wira-kitar/kiosk")
+    }
+
+    private fun dashboardUrl(): String {
+        val k = Uri.parse(scaleUrl())
+        return if (k.scheme != null && k.host != null) "${k.scheme}://${k.host}/wira-kitar" else scaleUrl()
+    }
+
+    private fun goToDashboard() {
+        browsingDashboard = true
+        dashButton.visibility = View.GONE
+        webView.loadUrl(dashboardUrl())
+    }
+
+    private var pendingUpdate: Updater.Latest? = null
+    private val updateCheck = object : Runnable {
+        override fun run() {
+            Updater.checkQuietly(this@MainActivity) { l ->
+                pendingUpdate = l
+                updateButton.text = "⬆  Update ${l.name} available"
+                updateButton.visibility = View.VISIBLE
+                updateButton.bringToFront()
+            }
+            webView.postDelayed(this, 6 * 60 * 60 * 1000L)   // again every 6 hours
         }
     }
 
     private fun goToScale() {
+        browsingDashboard = false
         scaleButton.visibility = View.GONE
         loadedUrl = scaleUrl()
         webView.loadUrl(scaleUrl())
@@ -538,6 +615,12 @@ class MainActivity : AppCompatActivity(), ScaleReader.Listener, UsbCamera.Listen
         @JavascriptInterface
         fun openScale() {
             runOnUiThread { goToScale() }
+        }
+
+        /** Lets a kiosk button open the main dashboard. */
+        @JavascriptInterface
+        fun openDashboard() {
+            runOnUiThread { goToDashboard() }
         }
     }
 
