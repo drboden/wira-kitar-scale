@@ -67,6 +67,14 @@ class SettingsActivity : AppCompatActivity() {
         col.addView(title("Wira Kitar scale settings"))
         col.addView(note("App version ${BuildConfig.VERSION_NAME}"))
         col.addView(button("Check for app updates") { Updater.checkAndAsk(this) })
+        col.addView(button(if (isHomeApp()) "✓ Wira Kitar opens by itself when the tablet starts" else "Make Wira Kitar open by itself at start-up (set as Home app)") {
+            if (isHomeApp()) {
+                Toast.makeText(this, "Already set. The app opens by itself after a restart.", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Choose \"Wira Kitar Scale\" as the Home app.", Toast.LENGTH_LONG).show()
+                startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS))
+            }
+        })
 
         col.addView(label("Dashboard address (your Hercules recycler dashboard)"))
         url = EditText(this).apply {
@@ -271,6 +279,11 @@ class SettingsActivity : AppCompatActivity() {
                 .setNegativeButton("Cancel", null).show()
         }, 8000)
     }
+
+    private fun isHomeApp(): Boolean = try {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
+    } catch (_: Exception) { false }
 
     // ---- small UI helpers ----
 

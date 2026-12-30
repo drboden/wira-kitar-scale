@@ -11,6 +11,10 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.bluetooth.BluetoothSocket
 import android.content.pm.PackageManager
 import android.content.BroadcastReceiver
@@ -288,14 +292,70 @@ class ScaleReader(
     @Volatile private var bleGatt: BluetoothGatt? = null
 
     private fun closeBle() {
+        stopBleScan()
         val g = bleGatt ?: return
         bleGatt = null
         try { g.disconnect() } catch (_: Exception) { }
         try { g.close() } catch (_: Exception) { }
     }
 
+    @Volatile private var bleScan: ScanCallback? = null
+
+    private fun stopBleScan() {
+        val cb = bleScan ?: return
+        bleScan = null
+        try {
+            (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.bluetoothLeScanner?.stopScan(cb)
+        } catch (_: Exception) { }
+    }
+
+    /**
+     * After a restart Android often can't reach a BLE adapter it hasn't "seen" yet, so look for it
+     * first (up to 8 s), then connect to what the scan found. Falls back to a direct connect.
+     */
     @SuppressLint("MissingPermission")
     private fun openBle(device: BluetoothDevice, label: String, gen: Int) {
+        val scanner = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.bluetoothLeScanner
+        val canScan = if (Build.VERSION.SDK_INT >= 31)
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+        else ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (scanner == null || !canScan) { connectBle(device, label, gen); return }
+        setStatus(false, "Looking for $label…")
+        var started = false
+        val cb = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                if (started || gen != btGeneration) return
+                if (!result.device.address.equals(device.address, ignoreCase = true)) return
+                started = true
+                main.post { stopBleScan(); if (gen == btGeneration) connectBle(result.device, label, gen) }
+            }
+            override fun onScanFailed(errorCode: Int) {
+                main.post { if (!started && gen == btGeneration) { started = true; stopBleScan(); connectBle(device, label, gen) } }
+            }
+        }
+        stopBleScan()
+        bleScan = cb
+        try {
+            scanner.startScan(
+                listOf(ScanFilter.Builder().setDeviceAddress(device.address.uppercase()).build()),
+                ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),
+                cb
+            )
+        } catch (_: Exception) {
+            bleScan = null; connectBle(device, label, gen); return
+        }
+        main.postDelayed({
+            if (!started && gen == btGeneration) {
+                started = true
+                stopBleScan()
+                connectBle(device, label, gen)   // not seen in the scan: try a direct connection anyway
+            }
+        }, 8000)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun connectBle(device: BluetoothDevice, label: String, gen: Int) {
+        setStatus(false, "Connecting to $label by Bluetooth…")
         val cb = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
                 if (gen != btGeneration) { try { g.close() } catch (_: Exception) { }; return }
