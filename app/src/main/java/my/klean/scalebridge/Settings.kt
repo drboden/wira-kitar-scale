@@ -18,6 +18,7 @@ data class Settings(
     val scaleSource: String = "usb",      // usb | bluetooth
     val btAddress: String = "",           // paired Bluetooth serial adapter (e.g. HC-04 / HC-06)
     val btName: String = "",
+    val btBle: Boolean = false,           // true = connect over Bluetooth LE (e.g. "HC04BLE"), no pairing needed
     val cameraSource: String = "auto"     // auto (USB camera if plugged in, else rear) | rear | usb
 ) {
     fun parityValue(): Int = when (parity) {
@@ -52,6 +53,7 @@ data class Settings(
                 scaleSource = p.getString("scaleSource", d.scaleSource) ?: d.scaleSource,
                 btAddress = p.getString("btAddress", d.btAddress) ?: d.btAddress,
                 btName = p.getString("btName", d.btName) ?: d.btName,
+                btBle = p.getBoolean("btBle", d.btBle),
                 cameraSource = p.getString("cameraSource", d.cameraSource) ?: d.cameraSource
             )
         }
@@ -71,6 +73,7 @@ data class Settings(
                 .putString("scaleSource", s.scaleSource)
                 .putString("btAddress", s.btAddress)
                 .putString("btName", s.btName)
+                .putBoolean("btBle", s.btBle)
                 .putString("cameraSource", s.cameraSource)
                 .apply()
         }

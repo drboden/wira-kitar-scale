@@ -11,8 +11,8 @@ android {
         applicationId = "my.klean.scalebridge"
         minSdk = 24
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.20"
+        versionCode = 22
+        versionName = "1.21"
 
         // Put your Hercules recycler dashboard address here before building.
         // It can also be changed later on the tablet in Settings (hold the gear icon).

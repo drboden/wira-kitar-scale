@@ -2,7 +2,13 @@ package my.klean.scalebridge
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -35,7 +41,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var scaleSource: Spinner
     private lateinit var btDevice: Spinner
     private lateinit var cameraSource: Spinner
-    private var paired: List<Pair<String, String>> = emptyList()   // address to name
+    private var paired: MutableList<Pair<String, String>> = mutableListOf()   // address to name
 
     private val scaleSources = listOf("usb" to "USB cable", "bluetooth" to "Bluetooth adapter (HC-04 / HC-06)")
     private val cameraSources = listOf(
@@ -74,9 +80,15 @@ class SettingsActivity : AppCompatActivity() {
         scaleSource = spinner(scaleSources.map { it.second }, scaleSources.firstOrNull { it.first == s.scaleSource }?.second ?: scaleSources[0].second)
         col.addView(scaleSource)
 
-        col.addView(label("Bluetooth scale adapter (pair it first in Android Bluetooth settings; PIN is usually 1234)"))
-        paired = pairedDevices()
-        val names = if (paired.isEmpty()) listOf("(no paired Bluetooth devices)") else paired.map { "${it.second}  ·  ${it.first}" }
+        col.addView(label("Bluetooth scale adapter"))
+        col.addView(button("🔍  Find scale adapter (scan nearby)") { findAdapter() })
+        col.addView(note("Tap this with the adapter powered on. Pick it from the list (e.g. HC04BLE or HC-04) and the app connects by itself. " +
+            "Android's own Bluetooth screen may say \"not connected\": that's normal, the app manages the link. Trust the scale status in the app."))
+        paired = pairedDevices().toMutableList()
+        if (s.btBle && s.btAddress.isNotBlank() && paired.none { it.first == s.btAddress }) {
+            paired.add(0, s.btAddress to "${s.btName.ifBlank { "Adapter" }} $BLE_TAG")
+        }
+        val names = if (paired.isEmpty()) listOf("(none yet: tap Find scale adapter)") else paired.map { "${it.second}  ·  ${it.first}" }
         val current = paired.indexOfFirst { it.first == s.btAddress }
         btDevice = spinner(names, names.getOrElse(current) { names[0] })
         col.addView(btDevice)
@@ -170,7 +182,8 @@ class SettingsActivity : AppCompatActivity() {
             multiplier = multiplier.text.toString().toDoubleOrNull()?.takeIf { it > 0 } ?: old.multiplier,
             scaleSource = scaleSources[scaleSource.selectedItemPosition.coerceIn(0, scaleSources.size - 1)].first,
             btAddress = paired.getOrNull(btDevice.selectedItemPosition)?.first ?: old.btAddress,
-            btName = paired.getOrNull(btDevice.selectedItemPosition)?.second ?: old.btName,
+            btName = paired.getOrNull(btDevice.selectedItemPosition)?.second?.removeSuffix(" $BLE_TAG") ?: old.btName,
+            btBle = paired.getOrNull(btDevice.selectedItemPosition)?.let { it.second.endsWith(BLE_TAG) } ?: old.btBle,
             cameraSource = cameraSources[cameraSource.selectedItemPosition.coerceIn(0, cameraSources.size - 1)].first
         )
         Settings.save(this, s)
@@ -180,6 +193,10 @@ class SettingsActivity : AppCompatActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_BT && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) recreate()
+        if (requestCode == REQ_SCAN) {
+            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) findAdapter()
+            else Toast.makeText(this, "Allow \"Nearby devices\" so the app can find the adapter.", Toast.LENGTH_LONG).show()
+        }
     }
 
     /** Paired (bonded) Bluetooth devices, newest-first order as Android gives them. */
@@ -195,6 +212,64 @@ class SettingsActivity : AppCompatActivity() {
             val adapter = (getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter ?: return emptyList()
             adapter.bondedDevices.orEmpty().map { it.address to (it.name ?: "Unnamed device") }
         } catch (_: Exception) { emptyList() }
+    }
+
+    // ---- Find the scale adapter: scan for Bluetooth LE adapters and list paired ones ----
+
+    private fun scanPermissions(): Array<String> =
+        if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    @SuppressLint("MissingPermission")
+    private fun findAdapter() {
+        val missing = scanPermissions().filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) { requestPermissions(missing.toTypedArray(), REQ_SCAN); return }
+        val adapter = (getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        if (adapter == null) { Toast.makeText(this, "This tablet has no Bluetooth.", Toast.LENGTH_LONG).show(); return }
+        if (!adapter.isEnabled) {
+            Toast.makeText(this, "Turn Bluetooth on first.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+            return
+        }
+        // address -> (name, isBle)
+        val found = linkedMapOf<String, Pair<String, Boolean>>()
+        try { adapter.bondedDevices.orEmpty().forEach { found[it.address] = (it.name ?: "Unnamed") to (it.type == BluetoothDevice.DEVICE_TYPE_LE) } } catch (_: Exception) { }
+        val scanner = adapter.bluetoothLeScanner
+        val progress = AlertDialog.Builder(this).setTitle("Searching for the scale adapter…")
+            .setMessage("Make sure the adapter is plugged in and its light is blinking. This takes about 8 seconds.")
+            .setCancelable(false).show()
+        val cb = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                val d = result.device
+                val name = result.scanRecord?.deviceName ?: try { d.name } catch (_: Exception) { null } ?: return
+                found[d.address] = name to true
+            }
+        }
+        try { scanner?.startScan(cb) } catch (_: Exception) { }
+        Handler(Looper.getMainLooper()).postDelayed({
+            try { scanner?.stopScan(cb) } catch (_: Exception) { }
+            try { progress.dismiss() } catch (_: Exception) { }
+            if (isFinishing) return@postDelayed
+            val likely = Regex("(?i)hc|bt|jdy|spp|ble|uart|serial|rs232|hm-?1")
+            val list = found.entries.sortedByDescending { likely.containsMatchIn(it.value.first) }
+            if (list.isEmpty()) {
+                AlertDialog.Builder(this).setTitle("No adapter found")
+                    .setMessage("Check the adapter has power (light blinking), is close to the tablet, and isn't connected to another phone. Then try again.")
+                    .setPositiveButton("OK", null).show()
+                return@postDelayed
+            }
+            val labels = list.map { e -> "${e.value.first}${if (e.value.second) "  (Bluetooth LE)" else "  (paired)"}\n${e.key}" }.toTypedArray()
+            AlertDialog.Builder(this).setTitle("Pick the scale adapter")
+                .setItems(labels) { _, i ->
+                    val e = list[i]
+                    val old = Settings.load(this)
+                    Settings.save(this, old.copy(scaleSource = "bluetooth", btAddress = e.key,
+                        btName = e.value.first, btBle = e.value.second))
+                    Toast.makeText(this, "Saved. Connecting to ${e.value.first}…", Toast.LENGTH_LONG).show()
+                    finish()   // back to the scale screen, which reconnects with the new adapter
+                }
+                .setNegativeButton("Cancel", null).show()
+        }, 8000)
     }
 
     // ---- small UI helpers ----
@@ -250,5 +325,7 @@ class SettingsActivity : AppCompatActivity() {
 
     companion object {
         private const val REQ_BT = 52
+        private const val REQ_SCAN = 53
+        private const val BLE_TAG = "(Bluetooth LE)"
     }
 }

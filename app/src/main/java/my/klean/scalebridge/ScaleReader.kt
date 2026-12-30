@@ -3,7 +3,14 @@ package my.klean.scalebridge
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.PendingIntent
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothSocket
 import android.content.pm.PackageManager
 import android.content.BroadcastReceiver
@@ -71,6 +78,18 @@ class ScaleReader(
         }
     }
 
+    // Reconnect by itself as soon as Bluetooth is switched back on.
+    private val btStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            if (intent.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
+            if (settings.scaleSource != "bluetooth") return
+            when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
+                BluetoothAdapter.STATE_ON -> main.postDelayed({ if (!connected) { closePort(); open() } }, 1500)
+                BluetoothAdapter.STATE_OFF -> { closePort(); setStatus(false, "Bluetooth is off. Turn it on in Android settings.") }
+            }
+        }
+    }
+
     fun start(newSettings: Settings) {
         stop()
         settings = newSettings
@@ -78,6 +97,10 @@ class ScaleReader(
             ContextCompat.registerReceiver(
                 context, permissionReceiver, IntentFilter(actionPermission),
                 ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            ContextCompat.registerReceiver(
+                context, btStateReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+                ContextCompat.RECEIVER_EXPORTED
             )
             receiverRegistered = true
         }
@@ -94,6 +117,7 @@ class ScaleReader(
         stop()
         if (receiverRegistered) {
             try { context.unregisterReceiver(permissionReceiver) } catch (_: Exception) { }
+            try { context.unregisterReceiver(btStateReceiver) } catch (_: Exception) { }
             receiverRegistered = false
         }
     }
@@ -165,6 +189,7 @@ class ScaleReader(
         btGeneration++
         try { btSocket?.close() } catch (_: Exception) { }
         btSocket = null
+        closeBle()
         try { io?.stop() } catch (_: Exception) { }
         io = null
         try { port?.close() } catch (_: Exception) { }
@@ -191,6 +216,7 @@ class ScaleReader(
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
         ) {
             setStatus(false, "Bluetooth permission needed. Reopen the app and tap Allow.")
+            scheduleRetry(10000)
             return
         }
         if (!adapter.isEnabled) {
@@ -211,6 +237,10 @@ class ScaleReader(
         deviceName = "$label (Bluetooth)"
         setStatus(false, "Connecting to $label by Bluetooth…")
         val gen = ++btGeneration
+        if (settings.btBle || device.type == BluetoothDevice.DEVICE_TYPE_LE) {
+            openBle(device, label, gen)
+            return
+        }
         Thread {
             var sock: BluetoothSocket? = null
             try {
@@ -252,6 +282,81 @@ class ScaleReader(
         }.apply { isDaemon = true; name = "bt-scale"; start() }
     }
 
+
+    // ---- Bluetooth LE serial adapter (e.g. "HC04BLE", HM-10, JDY-08): no pairing needed ----
+
+    @Volatile private var bleGatt: BluetoothGatt? = null
+
+    private fun closeBle() {
+        val g = bleGatt ?: return
+        bleGatt = null
+        try { g.disconnect() } catch (_: Exception) { }
+        try { g.close() } catch (_: Exception) { }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openBle(device: BluetoothDevice, label: String, gen: Int) {
+        val cb = object : BluetoothGattCallback() {
+            override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+                if (gen != btGeneration) { try { g.close() } catch (_: Exception) { }; return }
+                if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    main.post { if (gen == btGeneration) try { g.discoverServices() } catch (_: Exception) { } }
+                } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                    try { g.close() } catch (_: Exception) { }
+                    if (bleGatt === g) bleGatt = null
+                    setStatus(false, "Bluetooth scale not connected (link lost). Retrying…")
+                    main.postDelayed({ if (!connected && gen == btGeneration) open() }, 3000)
+                }
+            }
+
+            override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+                if (gen != btGeneration) return
+                val notifyBits = BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE
+                val ch = g.getService(BLE_UART_SERVICE)?.getCharacteristic(BLE_UART_CHAR)?.takeIf { it.properties and notifyBits != 0 }
+                    ?: g.services.orEmpty()
+                        .filter { !it.uuid.toString().startsWith("0000180") }   // skip the standard GAP/GATT/info services
+                        .flatMap { it.characteristics.orEmpty() }
+                        .firstOrNull { it.properties and notifyBits != 0 }
+                if (ch == null) {
+                    setStatus(false, "Connected to $label, but it has no data channel the app recognises.")
+                    try { g.disconnect() } catch (_: Exception) { }
+                    return
+                }
+                g.setCharacteristicNotification(ch, true)
+                ch.getDescriptor(CCCD)?.let { d ->
+                    val v = if (ch.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0)
+                        BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                    if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, v)
+                    else {
+                        @Suppress("DEPRECATION") d.value = v
+                        @Suppress("DEPRECATION") g.writeDescriptor(d)
+                    }
+                }
+                synchronized(buffer) { buffer.setLength(0) }
+                sawLineEnd = false
+                main.post {
+                    recent.clear()
+                    setStatus(true, "Scale connected: $label by Bluetooth")
+                }
+            }
+
+            @Deprecated("Android 12 and older")
+            override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {
+                if (Build.VERSION.SDK_INT < 33) {
+                    @Suppress("DEPRECATION") ch.value?.let { if (it.isNotEmpty()) onNewData(it) }
+                }
+            }
+
+            override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
+                if (value.isNotEmpty()) onNewData(value)
+            }
+        }
+        bleGatt = device.connectGatt(context, false, cb, BluetoothDevice.TRANSPORT_LE)
+        // If nothing happens within 15 s, start again.
+        main.postDelayed({
+            if (!connected && gen == btGeneration) { closeBle(); open() }
+        }, 15000)
+    }
 
     private fun setStatus(isConnected: Boolean, message: String) {
         connected = isConnected
@@ -346,5 +451,11 @@ class ScaleReader(
         )
         latest = reading
         main.post { listener.onReading(reading) }
+    }
+
+    companion object {
+        private val BLE_UART_SERVICE: UUID = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")
+        private val BLE_UART_CHAR: UUID = UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb")
+        private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 }
