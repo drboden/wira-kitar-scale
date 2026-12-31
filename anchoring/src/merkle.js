@@ -40,6 +40,7 @@ const TYPE_FIELDS = {
   consent: ['record_type', 'record_id', 'collector_ref', 'notice_version', 'language', 'consent', 'age_confirmed', 'method', 'parts_acknowledged', 'created_at', 'salt'],
   qr_issue: ['record_type', 'record_id', 'collector_ref', 'issue_number', 'event', 'created_at', 'salt'],
   outbound: ['record_type', 'record_id', 'outbound_ref', 'centre_id', 'buyer_id', 'material', 'weight_kg', 'weight_source', 'ticket_no', 'date', 'salt'],
+  weighbill: ['record_type', 'record_id', 'adjusts_record_id', 'centre_id', 'buyer_ref', 'receipt_number', 'total_kg', 'lines_sha256', 'image_sha256', 'status', 'date', 'salt'],
 };
 const BOOL_FIELDS = new Set(['scale_stable', 'consent', 'age_confirmed']);
 const toBool = v => v === true || v === 'true' || v === 1 || v === '1';
@@ -51,7 +52,7 @@ function normaliseTyped(record) {
   for (const f of fields) {
     let v = record[f];
     if (v === undefined || v === null) {
-      if (f === 'ticket_no') v = '';
+      if (f === 'ticket_no' || (record.record_type === 'weighbill' && f !== 'record_id' && f !== 'salt')) v = '';
       else throw new Error(`Record ${record.record_id || '?'} (${record.record_type}) is missing "${f}"`);
     }
     if (f === 'weight_kg') {
