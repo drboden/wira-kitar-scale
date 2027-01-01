@@ -1,0 +1,17 @@
+{
+  "started_at": "2026-12-14T08:04:47.713Z",
+  "dry_run": false,
+  "network": "testnet",
+  "batches": [
+    {
+      "centre_id": "C003",
+      "date": "2026-11-25",
+      "expected": 1,
+      "exported": 1,
+      "result": "FAILED",
+      "error": "Error: Record ? (outbound) is missing \"record_id\"\n"
+    }
+  ],
+  "finished_at": "2026-12-14T08:04:48.361Z",
+  "failed": 1
+}

@@ -1,0 +1,34 @@
+{
+  "started_at": "2026-12-31T23:47:19.010Z",
+  "dry_run": false,
+  "network": "testnet",
+  "batches": [
+    {
+      "centre_id": "C003",
+      "date": "2026-12-31",
+      "expected": 5,
+      "exported": 5,
+      "batch_id": "C003-2026-12-31",
+      "root": "50b06d7a958b52734fcfcb72f276acc51b50d200baa0b10df3b58f2d8bebbddd",
+      "anchor": {
+        "method": "hedera",
+        "network": "testnet",
+        "topic_id": "0.0.11591767",
+        "sequence_number": "7",
+        "transaction_id": "0.0.11587885@1798760834.492907490",
+        "consensus_timestamp": "1798760840.382586104",
+        "status": "anchored",
+        "hedera_status": "SUCCESS",
+        "explorer": "https://hashscan.io/testnet/topic/0.0.11591767"
+      },
+      "import": {
+        "ok": true,
+        "batch_id": "C003-2026-12-31",
+        "records": 5
+      },
+      "result": "anchored and imported"
+    }
+  ],
+  "finished_at": "2026-12-31T23:47:31.469Z",
+  "failed": 0
+}

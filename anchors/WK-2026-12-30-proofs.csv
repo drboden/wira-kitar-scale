@@ -1,0 +1,3 @@
+record_id,leaf_hash,batch_id,proof
+8e5df91b-3a14-43fe-b63f-16c5211c8a03,adf119ee5f5ad8478333cec8f12492c2460f732f500be6ebcd09254e85cd1b93,WK-2026-12-30,"[{""side"":""R"",""hash"":""ff7cb58cfc13cf7d72643f84e98ca5549eb32cf045a467131e7aacf1d7a18b99""}]"
+3dd3f562-2087-4f7c-a173-abafe98ce437,ff7cb58cfc13cf7d72643f84e98ca5549eb32cf045a467131e7aacf1d7a18b99,WK-2026-12-30,"[{""side"":""L"",""hash"":""adf119ee5f5ad8478333cec8f12492c2460f732f500be6ebcd09254e85cd1b93""}]"

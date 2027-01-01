@@ -1,0 +1,72 @@
+[
+  {
+    "adjusts_record_id": "",
+    "buyer_ref": "",
+    "centre_id": "C003",
+    "date": "2026-12-31",
+    "image_sha256": "3dfdf6502e4509e85a07734cda0fe710f82b89f3cf1edabe0b09049e76c572cc",
+    "lines_sha256": "8d08c0c27ab5b0fbd4fa719f0908dc8101d5ca1a89a2a437a450ab5fbeaa07dc",
+    "receipt_number": "006343",
+    "record_id": "C003-OUT-20261231-001",
+    "record_type": "weighbill",
+    "salt": "74caf67cf2ccf2835de00e5f5a52ed75",
+    "status": "awaiting_approval",
+    "total_kg": "1210.000"
+  },
+  {
+    "adjusts_record_id": "",
+    "buyer_ref": "",
+    "centre_id": "C003",
+    "date": "2026-12-31",
+    "image_sha256": "dc3591913b232358e3b8326d0ba2652b4ef7f8313504604ba6246431d5f458e8,0df73ed4aa1e4bc9ea3df59527c665cb2b3955948fc1ec2d40e9d9af200bacff",
+    "lines_sha256": "6df20c1f2635d88a6047d583f413a5212b755bdcf4d2287f40b2a3d42e410d4d",
+    "receipt_number": "61838",
+    "record_id": "C003-OUT-20261231-002",
+    "record_type": "weighbill",
+    "salt": "eaa1f4691fd902c677d75e015af7aad7",
+    "status": "needs_review",
+    "total_kg": "952.000"
+  },
+  {
+    "adjusts_record_id": "C003-OUT-20261231-002",
+    "buyer_ref": "BYR-0002",
+    "centre_id": "C003",
+    "date": "2026-12-31",
+    "image_sha256": "dc3591913b232358e3b8326d0ba2652b4ef7f8313504604ba6246431d5f458e8,0df73ed4aa1e4bc9ea3df59527c665cb2b3955948fc1ec2d40e9d9af200bacff",
+    "lines_sha256": "6df20c1f2635d88a6047d583f413a5212b755bdcf4d2287f40b2a3d42e410d4d",
+    "receipt_number": "61838",
+    "record_id": "C003-OUT-20261231-002-R1",
+    "record_type": "weighbill",
+    "salt": "9c52ba590f7ad8429537c97434a1631b",
+    "status": "reviewed",
+    "total_kg": "95.000"
+  },
+  {
+    "adjusts_record_id": "C003-OUT-20261231-002",
+    "buyer_ref": "BYR-0002",
+    "centre_id": "C003",
+    "date": "2026-12-31",
+    "image_sha256": "dc3591913b232358e3b8326d0ba2652b4ef7f8313504604ba6246431d5f458e8,0df73ed4aa1e4bc9ea3df59527c665cb2b3955948fc1ec2d40e9d9af200bacff",
+    "lines_sha256": "6df20c1f2635d88a6047d583f413a5212b755bdcf4d2287f40b2a3d42e410d4d",
+    "receipt_number": "61838",
+    "record_id": "C003-OUT-20261231-002-R2",
+    "record_type": "weighbill",
+    "salt": "72abcae48764770ffde40061aaa30b15",
+    "status": "reviewed",
+    "total_kg": "951.000"
+  },
+  {
+    "adjusts_record_id": "C003-OUT-20261231-002",
+    "buyer_ref": "BYR-0002",
+    "centre_id": "C003",
+    "date": "2026-12-31",
+    "image_sha256": "dc3591913b232358e3b8326d0ba2652b4ef7f8313504604ba6246431d5f458e8,0df73ed4aa1e4bc9ea3df59527c665cb2b3955948fc1ec2d40e9d9af200bacff",
+    "lines_sha256": "6df20c1f2635d88a6047d583f413a5212b755bdcf4d2287f40b2a3d42e410d4d",
+    "receipt_number": "61838",
+    "record_id": "C003-OUT-20261231-002-R3",
+    "record_type": "weighbill",
+    "salt": "1be0a13c71d1c526e46e522308cec384",
+    "status": "reviewed",
+    "total_kg": "952.000"
+  }
+]
